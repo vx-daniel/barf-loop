@@ -1,0 +1,25 @@
+[2026-02-04 12:25:44] [INFO] Starting barf in build mode
+[2026-02-04 12:25:44] [INFO] Creating AGENTS.md
+[2026-02-04 12:25:44] [INFO] Using model: sonnet
+[2026-02-04 12:25:44] [INFO] Issue ID: 001
+[2026-02-04 12:25:44] [INFO] Max iterations: 0
+[2026-02-04 12:26:11] [INFO] Starting barf in build mode
+[2026-02-04 12:26:11] [INFO] Using model: sonnet
+[2026-02-04 12:26:11] [INFO] Issue ID: 001
+[2026-02-04 12:26:11] [INFO] Max iterations: 0
+[2026-02-04 12:43:11] [INFO] Starting barf in status mode
+[2026-02-04 12:47:09] [INFO] Starting barf in status mode
+[2026-02-04 12:47:36] [INFO] Starting barf in status mode
+[2026-02-04 12:49:37] [INFO] Starting barf in status mode
+[2026-02-04 13:05:40] [INFO] Starting barf in status mode
+[2026-02-04 13:07:05] [INFO] Starting barf in build mode
+[2026-02-04 13:07:05] [INFO] Using model: sonnet
+[2026-02-04 13:07:05] [INFO] Issue ID: 001
+[2026-02-04 13:07:05] [INFO] Max iterations: 1
+[2026-02-04 13:08:11] [INFO] Starting barf in status mode
+[2026-02-04 13:08:24] [INFO] Starting barf in status mode
+[2026-02-04 13:08:25] [INFO] Starting barf in status mode
+[2026-02-04 13:08:43] [INFO] Starting barf in status mode
+[2026-02-04 13:09:12] [INFO] Starting barf in status mode
+[2026-02-04 13:09:12] [INFO] Starting barf in status mode
+[2026-02-04 13:09:12] [INFO] Starting barf in status mode

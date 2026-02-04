@@ -1,0 +1,23 @@
+# Test configuration for barf
+# Used by unit tests
+
+# Context management
+CONTEXT_USAGE_PERCENT=75
+MAX_AUTO_SPLITS=3
+
+# Paths
+ISSUES_DIR="issues"
+PROGRESS_FILE="PROGRESS.md"
+AGENTS_FILE="AGENTS.md"
+
+# Models
+PLAN_MODEL="opus"
+BUILD_MODEL="sonnet"
+SPLIT_MODEL="sonnet"
+EXTENDED_CONTEXT_MODEL="opus"
+
+# Git
+PUSH_STRATEGY="manual"
+
+# Logging
+LOG_LEVEL="INFO"
