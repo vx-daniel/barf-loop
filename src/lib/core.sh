@@ -31,7 +31,7 @@ check_dependencies() {
 
 # Substitute prompt variables using sed (no envsubst dependency)
 # Usage: substitute_prompt_vars "$prompt_file"
-# Supported variables: $BARF_ISSUE_ID, $BARF_MODE, $BARF_ITERATION
+# Supported variables: $BARF_ISSUE_ID, $BARF_MODE, $BARF_ITERATION, $ISSUES_DIR, $PLAN_DIR
 substitute_prompt_vars() {
     local file="$1"
 
@@ -41,6 +41,10 @@ substitute_prompt_vars() {
         -e "s|\\\${BARF_MODE}|${BARF_MODE:-}|g" \
         -e "s|\\\$BARF_ITERATION|${BARF_ITERATION:-}|g" \
         -e "s|\\\${BARF_ITERATION}|${BARF_ITERATION:-}|g" \
+        -e "s|\\\$ISSUES_DIR|${ISSUES_DIR:-issues}|g" \
+        -e "s|\\\${ISSUES_DIR}|${ISSUES_DIR:-issues}|g" \
+        -e "s|\\\$PLAN_DIR|${PLAN_DIR:-plans}|g" \
+        -e "s|\\\${PLAN_DIR}|${PLAN_DIR:-plans}|g" \
         "$file"
 }
 

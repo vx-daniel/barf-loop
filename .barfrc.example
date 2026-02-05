@@ -9,10 +9,11 @@ CONTEXT_USAGE_PERCENT=75
 MAX_AUTO_SPLITS=3
 
 # ==================== Paths ====================
+# NOTE: Do not use trailing slashes in directory paths
 ISSUES_DIR="issues"
+PLAN_DIR="plans"
 PROGRESS_FILE="PROGRESS.md"
 AGENTS_FILE="AGENTS.md"
-PLAN_FILE="IMPLEMENTATION_PLAN.md"
 LOG_FILE=".logs/barf.log"
 
 # ==================== Modes ====================

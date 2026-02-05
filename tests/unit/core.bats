@@ -99,6 +99,29 @@ EOF
     [ "$result" = "Issue: " ]
 }
 
+@test "substitute_prompt_vars replaces \$ISSUES_DIR" {
+    echo 'Issues: $ISSUES_DIR' > "$TEST_TMPDIR/prompt.md"
+    ISSUES_DIR="my-issues"
+    result=$(substitute_prompt_vars "$TEST_TMPDIR/prompt.md")
+    [ "$result" = "Issues: my-issues" ]
+}
+
+@test "substitute_prompt_vars replaces \$PLAN_DIR" {
+    echo 'Plans: $PLAN_DIR' > "$TEST_TMPDIR/prompt.md"
+    PLAN_DIR="my-plans"
+    result=$(substitute_prompt_vars "$TEST_TMPDIR/prompt.md")
+    [ "$result" = "Plans: my-plans" ]
+}
+
+@test "substitute_prompt_vars uses defaults for ISSUES_DIR and PLAN_DIR" {
+    cat > "$TEST_TMPDIR/prompt.md" <<'EOF'
+Issues in $ISSUES_DIR, plans in $PLAN_DIR
+EOF
+    unset ISSUES_DIR PLAN_DIR
+    result=$(substitute_prompt_vars "$TEST_TMPDIR/prompt.md")
+    [ "$result" = "Issues in issues, plans in plans" ]
+}
+
 # validate_issue_id
 @test "validate_issue_id accepts valid ID '001'" {
     run validate_issue_id "001"

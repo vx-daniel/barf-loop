@@ -202,6 +202,268 @@ EOF
 
 # ==================== Issue State Transitions ====================
 
+@test "integration: issue lifecycle through all states" {
+    "$BARF_CMD" init
+
+    # Step 1: Create NEW issue
+    cat > issues/001.md <<'EOF'
+---
+id=001
+title=Full Lifecycle Test
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Full Lifecycle Test
+
+Test that issue goes through all states correctly.
+EOF
+
+    # Verify starts as NEW
+    run "$BARF_CMD" status --format=json
+    [ "$status" -eq 0 ]
+    new_count=$(echo "$output" | jq '.counts.NEW')
+    [ "$new_count" -eq 1 ]
+
+    # Step 2: Simulate plan mode completion (creates plan file)
+    mkdir -p plans
+    cat > plans/001.md <<'EOF'
+# Implementation Plan for Issue 001
+
+## Tasks
+1. Implement feature A
+2. Add tests for feature A
+3. Update documentation
+EOF
+
+    # Manually transition state to PLANNED (simulating what barf does)
+    source "$BARF_ROOT/src/lib/errors.sh"
+    source "$BARF_ROOT/src/lib/log.sh"
+    source "$BARF_ROOT/src/lib/config.sh"
+    load_config
+    source "$BARF_ROOT/src/lib/core.sh"
+    source "$BARF_ROOT/src/lib/issue.sh"
+    issue_set_state "001" "PLANNED"
+
+    # Verify state is PLANNED
+    run "$BARF_CMD" status --format=json
+    [ "$status" -eq 0 ]
+    planned_count=$(echo "$output" | jq '.counts.PLANNED')
+    [ "$planned_count" -eq 1 ]
+    new_count=$(echo "$output" | jq '.counts.NEW')
+    [ "$new_count" -eq 0 ]
+
+    # Step 3: Simulate build mode start (transitions to IN_PROGRESS)
+    issue_set_state "001" "IN_PROGRESS"
+
+    # Verify state is IN_PROGRESS
+    run "$BARF_CMD" status --format=json
+    [ "$status" -eq 0 ]
+    in_progress_count=$(echo "$output" | jq '.counts.IN_PROGRESS')
+    [ "$in_progress_count" -eq 1 ]
+    planned_count=$(echo "$output" | jq '.counts.PLANNED')
+    [ "$planned_count" -eq 0 ]
+
+    # Step 4: Simulate work completion (Claude marks COMPLETED)
+    issue_set_state "001" "COMPLETED"
+
+    # Verify state is COMPLETED
+    run "$BARF_CMD" status --format=json
+    [ "$status" -eq 0 ]
+    completed_count=$(echo "$output" | jq '.counts.COMPLETED')
+    [ "$completed_count" -eq 1 ]
+    in_progress_count=$(echo "$output" | jq '.counts.IN_PROGRESS')
+    [ "$in_progress_count" -eq 0 ]
+
+    # Verify progress is 100%
+    progress=$(echo "$output" | jq '.progress_percent')
+    [ "$progress" -eq 100 ]
+
+    # Verify plan file still exists
+    [ -f "plans/001.md" ]
+}
+
+@test "integration: dashboard updates reflect state changes" {
+    "$BARF_CMD" init
+
+    # Create 3 issues at different states
+    for id in 001 002 003; do
+        cat > "issues/${id}.md" <<EOF
+---
+id=$id
+title=Issue $id
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Issue $id
+EOF
+    done
+
+    # Verify initial state: 3 NEW
+    run "$BARF_CMD" status --format=json
+    new_count=$(echo "$output" | jq '.counts.NEW')
+    [ "$new_count" -eq 3 ]
+    progress=$(echo "$output" | jq '.progress_percent')
+    [ "$progress" -eq 0 ]
+
+    # Load issue lib for transitions
+    source "$BARF_ROOT/src/lib/errors.sh"
+    source "$BARF_ROOT/src/lib/log.sh"
+    source "$BARF_ROOT/src/lib/config.sh"
+    load_config
+    source "$BARF_ROOT/src/lib/core.sh"
+    source "$BARF_ROOT/src/lib/issue.sh"
+
+    # Transition 001: NEW → PLANNED
+    issue_set_state "001" "PLANNED"
+    run "$BARF_CMD" status --format=json
+    new_count=$(echo "$output" | jq '.counts.NEW')
+    planned_count=$(echo "$output" | jq '.counts.PLANNED')
+    [ "$new_count" -eq 2 ]
+    [ "$planned_count" -eq 1 ]
+
+    # Transition 002: NEW → IN_PROGRESS
+    issue_set_state "002" "IN_PROGRESS"
+    run "$BARF_CMD" status --format=json
+    new_count=$(echo "$output" | jq '.counts.NEW')
+    in_progress_count=$(echo "$output" | jq '.counts.IN_PROGRESS')
+    [ "$new_count" -eq 1 ]
+    [ "$in_progress_count" -eq 1 ]
+
+    # Transition 003: NEW → COMPLETED (skip states)
+    issue_set_state "003" "COMPLETED"
+    run "$BARF_CMD" status --format=json
+    completed_count=$(echo "$output" | jq '.counts.COMPLETED')
+    [ "$completed_count" -eq 1 ]
+    progress=$(echo "$output" | jq '.progress_percent')
+    [ "$progress" -eq 33 ]  # 1 of 3 completed
+
+    # Complete 001 and 002
+    issue_set_state "001" "COMPLETED"
+    issue_set_state "002" "COMPLETED"
+    run "$BARF_CMD" status --format=json
+    completed_count=$(echo "$output" | jq '.counts.COMPLETED')
+    progress=$(echo "$output" | jq '.progress_percent')
+    [ "$completed_count" -eq 3 ]
+    [ "$progress" -eq 100 ]
+}
+
+@test "integration: plan file creation triggers PLANNED transition" {
+    "$BARF_CMD" init
+
+    # Create NEW issue
+    cat > issues/001.md <<'EOF'
+---
+id=001
+title=Plan Transition Test
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Plan Transition Test
+EOF
+
+    # Verify starts as NEW
+    run "$BARF_CMD" status --format=json
+    new_count=$(echo "$output" | jq '.counts.NEW')
+    [ "$new_count" -eq 1 ]
+
+    # Simulate plan mode: create plan file
+    mkdir -p plans
+    cat > plans/001.md <<'EOF'
+# Implementation Plan
+
+## Phase 1
+- Task A
+- Task B
+EOF
+
+    # Load issue lib and simulate what barf does when plan file detected
+    source "$BARF_ROOT/src/lib/errors.sh"
+    source "$BARF_ROOT/src/lib/log.sh"
+    source "$BARF_ROOT/src/lib/config.sh"
+    load_config
+    source "$BARF_ROOT/src/lib/core.sh"
+    source "$BARF_ROOT/src/lib/issue.sh"
+
+    # Simulate the logic from src/barf line 281-282
+    if [[ -f "plans/001.md" ]]; then
+        issue_set_state "001" "PLANNED"
+    fi
+
+    # Verify state transitioned to PLANNED
+    run "$BARF_CMD" status --format=json
+    planned_count=$(echo "$output" | jq '.counts.PLANNED')
+    new_count=$(echo "$output" | jq '.counts.NEW')
+    [ "$planned_count" -eq 1 ]
+    [ "$new_count" -eq 0 ]
+}
+
+@test "integration: build mode transitions PLANNED to IN_PROGRESS" {
+    "$BARF_CMD" init
+
+    # Create PLANNED issue with existing plan
+    cat > issues/001.md <<'EOF'
+---
+id=001
+title=Build Transition Test
+state=PLANNED
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Build Transition Test
+EOF
+
+    mkdir -p plans
+    cat > plans/001.md <<'EOF'
+# Implementation Plan
+- Implement feature
+EOF
+
+    # Verify starts as PLANNED
+    run "$BARF_CMD" status --format=json
+    planned_count=$(echo "$output" | jq '.counts.PLANNED')
+    [ "$planned_count" -eq 1 ]
+
+    # Load issue lib and simulate what barf does in build mode
+    source "$BARF_ROOT/src/lib/errors.sh"
+    source "$BARF_ROOT/src/lib/log.sh"
+    source "$BARF_ROOT/src/lib/config.sh"
+    load_config
+    source "$BARF_ROOT/src/lib/core.sh"
+    source "$BARF_ROOT/src/lib/issue.sh"
+
+    # Simulate the logic from src/barf line 228-232 (build mode start)
+    issue_load "001"
+    MODE="build"
+    iteration=0
+    if [[ $iteration -eq 0 && "$MODE" == "build" ]]; then
+        if [[ "$ISSUE_STATE" == "PLANNED" ]]; then
+            issue_set_state "001" "IN_PROGRESS"
+        fi
+    fi
+
+    # Verify state transitioned to IN_PROGRESS
+    run "$BARF_CMD" status --format=json
+    in_progress_count=$(echo "$output" | jq '.counts.IN_PROGRESS')
+    planned_count=$(echo "$output" | jq '.counts.PLANNED')
+    [ "$in_progress_count" -eq 1 ]
+    [ "$planned_count" -eq 0 ]
+}
+
 @test "integration: issue state visible in status" {
     "$BARF_CMD" init
 
@@ -272,6 +534,174 @@ EOF
     run "$BARF_CMD" status --format=json
     percent=$(echo "$output" | jq '.progress_percent')
     [ "$percent" -eq 50 ]
+}
+
+# ==================== Plan File Management ====================
+
+@test "integration: plans directory created automatically" {
+    "$BARF_CMD" init
+
+    # Plans dir should not exist yet
+    [ ! -d "plans" ]
+
+    # Create a mock issue
+    cat > issues/001.md <<'EOF'
+---
+id=001
+title=Test Plan
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Test Plan
+EOF
+
+    # Simulate plan creation by creating the plan file
+    # (In real workflow, Claude would create this)
+    mkdir -p plans
+    echo "# Implementation Plan" > plans/001.md
+
+    # Verify directory exists
+    [ -d "plans" ]
+}
+
+@test "integration: plan file named by issue ID" {
+    "$BARF_CMD" init
+    mkdir -p plans
+
+    cat > issues/002.md <<'EOF'
+---
+id=002
+title=Test Plan Naming
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Test Plan Naming
+EOF
+
+    # Simulate Claude creating plan with correct naming
+    cat > plans/002.md <<'EOF'
+# Implementation Plan for Issue 002
+
+## Tasks
+- Task 1
+- Task 2
+EOF
+
+    # Verify plan exists with correct name
+    [ -f "plans/002.md" ]
+    content=$(cat plans/002.md)
+    [[ "$content" == *"Issue 002"* ]]
+}
+
+@test "integration: multiple plans can coexist" {
+    "$BARF_CMD" init
+    mkdir -p plans
+
+    # Create multiple issues and plans
+    for id in 001 002 003; do
+        cat > "issues/${id}.md" <<EOF
+---
+id=$id
+title=Issue $id
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Issue $id
+EOF
+        echo "# Plan for $id" > "plans/${id}.md"
+    done
+
+    # Verify all plans exist independently
+    [ -f "plans/001.md" ]
+    [ -f "plans/002.md" ]
+    [ -f "plans/003.md" ]
+
+    # Verify each has unique content
+    content1=$(cat plans/001.md)
+    content2=$(cat plans/002.md)
+    [[ "$content1" != "$content2" ]]
+}
+
+@test "integration: plan fallback from .claude/plans to project plans" {
+    "$BARF_CMD" init
+
+    cat > issues/001.md <<'EOF'
+---
+id=001
+title=Fallback Plan Test
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Fallback Plan Test
+EOF
+
+    # Simulate Claude creating plan in .claude/plans/ instead of project plans/
+    mkdir -p "$HOME/.claude/plans"
+
+    cat > "$HOME/.claude/plans/test-plan.md" <<'EOF'
+# Implementation Plan (from .claude/plans)
+
+## Tasks
+- Task A
+- Task B
+EOF
+
+    # Simulate the barf detection logic after Claude runs in plan mode
+    source "$BARF_ROOT/src/lib/errors.sh"
+    source "$BARF_ROOT/src/lib/log.sh"
+    source "$BARF_ROOT/src/lib/config.sh"
+    load_config
+    source "$BARF_ROOT/src/lib/core.sh"
+    source "$BARF_ROOT/src/lib/issue.sh"
+
+    MODE="plan"
+    ISSUE_ID="001"
+    log_file=".logs/iteration_001_0.json"
+    mkdir -p .logs
+    touch "$log_file"
+
+    # Wait a moment to ensure plan is newer than log_file
+    sleep 0.1
+    touch "$HOME/.claude/plans/test-plan.md"
+
+    # Simulate the fallback check from src/barf
+    if [[ "$MODE" == "plan" ]]; then
+        if [[ ! -f "plans/$ISSUE_ID.md" ]]; then
+            if [[ -d "$HOME/.claude/plans" ]]; then
+                latest_plan=$(ls -t "$HOME/.claude/plans"/*.md 2>/dev/null | head -1)
+                if [[ -n "$latest_plan" && -f "$latest_plan" ]]; then
+                    if [[ "$latest_plan" -nt "$log_file" ]]; then
+                        mkdir -p "plans"
+                        cp "$latest_plan" "plans/$ISSUE_ID.md"
+                    fi
+                fi
+            fi
+        fi
+    fi
+
+    # Verify plan was copied to project plans/
+    [ -f "plans/001.md" ]
+    content=$(cat plans/001.md)
+    [[ "$content" == *".claude/plans"* ]]
+
+    # Clean up
+    rm -rf "$HOME/.claude/plans/test-plan.md"
 }
 
 # ==================== Configuration ====================

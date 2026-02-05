@@ -39,10 +39,13 @@ A bash-based AI workflow orchestration tool extending Ralph's core loop architec
 | | Multiple output formats (markdown, text, json) | ✅ |
 | **Phase 1.3** | Context Management | ✅ Complete |
 | | Stream-json token parsing | ✅ |
+| | Real-time context monitoring | ✅ |
 | | Context threshold detection | ✅ |
 | | Split count tracking | ✅ |
 | | Overflow handling (split/escalate) | ✅ |
 | | Context status display | ✅ |
+| | Automatic state transitions | ✅ |
+| | Per-issue plan files | ✅ |
 | **Phase 1.4** | Integration Testing | ✅ Complete |
 | | Workflow integration tests (21) | ✅ |
 | | Installation integration tests (9) | ✅ |
@@ -106,6 +109,7 @@ This creates:
 - `.barfrc` - Configuration file
 - `issues/` - Issue tracking directory
 - `issues/TEMPLATE.md` - Issue template
+- `plans/` - Implementation plans (created on first run)
 - `.logs/` - Execution logs
 - `AGENTS.md` - Operational guide
 
@@ -205,11 +209,11 @@ bats tests/unit/cli.bats
 ### Test Output
 
 ```
-1..161
+1..256
 ok 1 barf --help shows usage
 ok 2 barf -h shows usage
 ...
-ok 161 log handles special characters
+ok 256 custom ISSUES_DIR works
 ```
 
 ### Current Test Coverage
@@ -223,16 +227,16 @@ ok 161 log handles special characters
 | `lib/issue.sh` | 41 | ✅ Pass |
 | `lib/agents.sh` | 5 | ✅ Pass |
 | `lib/dashboard.sh` | 26 | ✅ Pass |
-| `lib/context.sh` | 21 | ✅ Pass |
+| `lib/context.sh` | 26 | ✅ Pass |
 | `barf` (CLI) | 19 | ✅ Pass |
 | `barf init` | 15 | ✅ Pass |
 | `install.sh` | 16 | ✅ Pass |
-| **Unit Total** | **214** | **✅ All Pass** |
+| **Unit Total** | **219** | **✅ All Pass** |
 | **Integration Tests** | | |
-| `workflow.bats` | 21 | ✅ Pass |
+| `workflow.bats` | 28 | ✅ Pass |
 | `install.bats` | 9 | ✅ Pass |
-| **Integration Total** | **30** | **✅ All Pass** |
-| **Grand Total** | **244** | **✅ All Pass** |
+| **Integration Total** | **37** | **✅ All Pass** |
+| **Grand Total** | **256** | **✅ All Pass** |
 
 ## Project Structure
 
@@ -246,6 +250,7 @@ barf-loop/
 │   └── TEMPLATE.md           # Issue template for barf init
 ├── issues/                   # Issue files
 │   └── TEMPLATE.md           # Issue template
+├── plans/                    # Implementation plans (per-issue)
 ├── .logs/                    # Execution logs
 ├── interview/
 │   ├── in/                   # Input materials
@@ -305,6 +310,7 @@ MAX_AUTO_SPLITS=3             # Attempts before extended context
 
 # Paths
 ISSUES_DIR="issues"
+PLAN_DIR="plans"
 PROGRESS_FILE="PROGRESS.md"
 AGENTS_FILE="AGENTS.md"
 
@@ -333,7 +339,9 @@ See `interview/out/01-barf-implementation-plan.md` for detailed architecture doc
 - Bash enforces critical operations (context monitoring, state machine, dashboard)
 - Claude handles judgment tasks (planning, implementation, splitting)
 - Subagents preserve main context (heavy operations in isolated contexts)
-- File-based state (issues/*.md, PROGRESS.md, IMPLEMENTATION_PLAN.md)
+- File-based state (issues/*.md, plans/{issue_id}.md, PROGRESS.md)
+- Real-time context monitoring (TTY-aware display during execution)
+- Automatic state transitions (plan creation → PLANNED, build start → IN_PROGRESS)
 
 **State Machine:**
 ```mermaid
@@ -350,6 +358,23 @@ stateDiagram-v2
     SPLIT --> COMPLETED
     COMPLETED --> [*]
 ```
+
+**Automatic State Transitions:**
+- **Plan mode completion**: Detects when `plans/{issue_id}.md` is created → transitions issue to `PLANNED`
+- **Build mode start**: When building a `NEW` or `PLANNED` issue → transitions to `IN_PROGRESS` on first iteration
+- **Claude completion**: When Claude marks issue as `COMPLETED` → final state reached
+- **Dashboard sync**: `PROGRESS.md` updates automatically after each run
+
+**Real-Time Context Monitoring:**
+```
+INFO: Context: 10230 / 200000 (5%)
+INFO: Context: 45890 / 200000 (22%)
+INFO: Context: 102390 / 200000 (51%)
+INFO: Final Context: 102390 / 200000 (51%)
+```
+- Live updates during Claude execution (TTY only)
+- Non-TTY environments (CI/logs) see no extra output
+- Final context summary after completion
 
 ## License
 

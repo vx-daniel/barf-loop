@@ -212,7 +212,7 @@ state_transition() {
     fi
 
     issue_set_state "$id" "$new_state"
-    log_info "Issue $id: $current_state → $new_state"
+    log_ "Issue $id: $current_state → $new_state"
 }
 
 # ==================== Auto-Selection ====================
@@ -248,8 +248,17 @@ auto_select_issue() {
     local mode="$1"
     local issues_dir="${ISSUES_DIR:-issues}"
 
-    # Priority order: IN_PROGRESS (resume) → PLANNED (ready) → NEW (needs planning)
-    for state in IN_PROGRESS PLANNED NEW; do
+    # Mode-specific priority order
+    local states
+    if [[ "$mode" == "plan" ]]; then
+        # Plan mode: only select NEW issues (not yet planned)
+        states="NEW"
+    else
+        # Build mode: IN_PROGRESS (resume) → PLANNED (ready) → NEW (unplanned fallback)
+        states="IN_PROGRESS PLANNED NEW"
+    fi
+
+    for state in $states; do
         local issue
         if issue=$(find_first_issue_by_state "$state"); then
             echo "$issue"
@@ -257,10 +266,17 @@ auto_select_issue() {
         fi
     done
 
-    die "$EXIT_ISSUE_NOT_FOUND" "No issues available to work on
+    if [[ "$mode" == "plan" ]]; then
+        die "$EXIT_ISSUE_NOT_FOUND" "No NEW issues to plan
+
+Check $issues_dir/ for available issues.
+All issues may already be PLANNED or COMPLETED."
+    else
+        die "$EXIT_ISSUE_NOT_FOUND" "No issues available to work on
 
 Check $issues_dir/ for available issues.
 All issues may be COMPLETED or STUCK."
+    fi
 }
 
 # ==================== File Locking ====================

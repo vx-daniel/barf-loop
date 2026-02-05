@@ -187,5 +187,66 @@ EOF
 
 @test "context_status_line shows warning when high" {
     result=$(context_status_line 160000 "sonnet")
-    [[ "$result" == *"WARNING"* ]] || [[ "$result" == *"!"* ]]
+    [[ "$result" == *"THRESHOLD"* ]] || [[ "$result" == *"⚠"* ]]
+}
+
+@test "context_status_line includes progress bar" {
+    result=$(context_status_line 100000 "sonnet")
+    # Should contain progress bar characters
+    [[ "$result" == *"█"* ]] || [[ "$result" == *"░"* ]] || [[ "$result" == *"["*"]"* ]]
+}
+
+@test "context_status_line includes spinner" {
+    result=$(context_status_line 50000 "sonnet")
+    # Should contain a spinner character
+    [[ "$result" =~ ⠋|⠙|⠹|⠸|⠼|⠴|⠦|⠧|⠇|⠏ ]]
+}
+
+# Stream monitoring
+@test "context_monitor_stream passes through all input" {
+    cat > "$TEST_TMPDIR/input.json" <<'EOF'
+{"type":"message_start","message":{"usage":{"cache_creation_input_tokens":100}}}
+{"type":"content_block_delta","delta":{"text":"Hello"}}
+EOF
+
+    result=$(cat "$TEST_TMPDIR/input.json" | context_monitor_stream "sonnet")
+    # Should contain both lines
+    [[ "$result" == *"message_start"* ]]
+    [[ "$result" == *"content_block_delta"* ]]
+}
+
+@test "context_monitor_stream parses usage updates" {
+    # This test verifies the stream monitor can parse usage objects
+    # Display updates are tested separately since they depend on TTY
+    cat > "$TEST_TMPDIR/input.json" <<'EOF'
+{"type":"message_start","parent_tool_use_id":null,"message":{"usage":{"cache_creation_input_tokens":1000,"cache_read_input_tokens":500}}}
+EOF
+
+    # Should not crash and should pass through input
+    result=$(cat "$TEST_TMPDIR/input.json" | context_monitor_stream "sonnet")
+    [[ "$result" == *"cache_creation_input_tokens"* ]]
+}
+
+@test "context_monitor_stream handles malformed JSON gracefully" {
+    cat > "$TEST_TMPDIR/input.json" <<'EOF'
+{"type":"invalid_json"
+{"type":"message_start","message":{"usage":{"cache_creation_input_tokens":100}}}
+EOF
+
+    # Should not crash on malformed line
+    result=$(cat "$TEST_TMPDIR/input.json" | context_monitor_stream "sonnet" 2>/dev/null)
+    [[ "$result" == *"invalid_json"* ]]
+}
+
+@test "context_display_update formats status line" {
+    # Non-TTY test - verifies formatting logic without output
+    # Display happens on stderr only if TTY
+    run context_display_update 100000 "sonnet"
+    [ "$status" -eq 0 ]
+}
+
+@test "context_display_clear does not crash" {
+    # Non-TTY test - should safely do nothing
+    run context_display_clear
+    [ "$status" -eq 0 ]
 }

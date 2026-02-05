@@ -260,6 +260,33 @@ EOF
     [ "$selected" = "001-1" ]
 }
 
+@test "auto_select_issue in plan mode selects only NEW issues" {
+    create_test_issue "001" "PLANNED"
+    create_test_issue "002" "NEW"
+    create_test_issue "003" "IN_PROGRESS"
+    local selected
+    selected=$(auto_select_issue "plan")
+    [ "$selected" = "002" ]
+}
+
+@test "auto_select_issue in plan mode skips PLANNED issues" {
+    create_test_issue "001" "PLANNED"
+    create_test_issue "002" "PLANNED"
+    create_test_issue "003" "NEW"
+    local selected
+    selected=$(auto_select_issue "plan")
+    [ "$selected" = "003" ]
+}
+
+@test "auto_select_issue in plan mode fails when no NEW issues" {
+    create_test_issue "001" "PLANNED"
+    create_test_issue "002" "IN_PROGRESS"
+    create_test_issue "003" "COMPLETED"
+    run auto_select_issue "plan"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"No NEW issues to plan"* ]]
+}
+
 # ==================== File Locking ====================
 
 @test "issue_lock renames file to .working" {

@@ -20,7 +20,7 @@ set_defaults() {
     ISSUES_DIR="${ISSUES_DIR:-issues}"
     PROGRESS_FILE="${PROGRESS_FILE:-PROGRESS.md}"
     AGENTS_FILE="${AGENTS_FILE:-AGENTS.md}"
-    PLAN_FILE="${PLAN_FILE:-IMPLEMENTATION_PLAN.md}"
+    PLAN_DIR="${PLAN_DIR:-plans}"
     LOG_FILE="${LOG_FILE:-.logs/barf.log}"
 
     # Modes
@@ -70,6 +70,17 @@ validate_config() {
         iteration|on_complete|manual) ;;
         *) die "$EXIT_GENERAL_ERROR" "PUSH_STRATEGY must be iteration|on_complete|manual (got: $PUSH_STRATEGY)" ;;
     esac
+
+    # Directory paths should not have trailing slashes
+    if [[ "$ISSUES_DIR" == */ ]]; then
+        die "$EXIT_GENERAL_ERROR" "ISSUES_DIR should not have trailing slash (got: $ISSUES_DIR)
+Fix: Remove trailing slash in .barfrc"
+    fi
+
+    if [[ "$PLAN_DIR" == */ ]]; then
+        die "$EXIT_GENERAL_ERROR" "PLAN_DIR should not have trailing slash (got: $PLAN_DIR)
+Fix: Remove trailing slash in .barfrc"
+    fi
 
     log_debug "Config validation passed"
 }

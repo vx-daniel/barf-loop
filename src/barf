@@ -161,7 +161,7 @@ run_claude_iteration() {
     # Check if claude CLI is available
     if ! command -v claude &>/dev/null; then
         warn "Claude CLI not found - running in dry-run mode"
-        info "Would run: substitute_prompt_vars $prompt_file | claude -p --model $model"
+        info "Would run: substitute_prompt_vars $prompt_file | claude -p --permission-mode acceptEdits --model $model"
         echo '{"type":"message_start","message":{"usage":{"input_tokens":100}}}' > "$log_file"
         return 0
     fi
@@ -170,8 +170,9 @@ run_claude_iteration() {
     spinner "Running Claude ($model)"
     local start_time=$SECONDS
 
-    # TODO: NO dangerously-skip-permissions
+    # Run Claude with acceptEdits permission mode to allow file writes
     if substitute_prompt_vars "$prompt_file" | claude -p \
+        --permission-mode acceptEdits \
         --output-format stream-json \
         --model "$model" \
         --verbose 2>&1 | context_monitor_stream "$model" > "$log_file"; then
@@ -192,8 +193,8 @@ run_loop() {
 
     [[ -f "$prompt_file" ]] || die "$EXIT_GENERAL_ERROR" "Prompt file not found: $prompt_file"
 
-    # Create logs directory
-    mkdir -p ".logs"
+    # Create logs and plans directories
+    mkdir -p ".logs" "${PLAN_DIR:-plans}"
 
     # Lock issue for exclusive access
     if ! issue_is_locked "$ISSUE_ID"; then
@@ -222,6 +223,14 @@ run_loop() {
         if [[ "$ISSUE_STATE" == "COMPLETED" ]]; then
             info "Issue already completed"
             break
+        fi
+
+        # Transition state at start of first iteration
+        if [[ $iteration -eq 0 && "$MODE" == "build" ]]; then
+            if [[ "$ISSUE_STATE" == "NEW" || "$ISSUE_STATE" == "PLANNED" ]]; then
+                info "Starting work - marking issue as IN_PROGRESS"
+                issue_set_state "$ISSUE_ID" "IN_PROGRESS"
+            fi
         fi
 
         # Set variables for prompt substitution
@@ -269,6 +278,38 @@ run_loop() {
             break
         fi
 
+        # Check if plan mode completed (plan file exists)
+        if [[ "$MODE" == "plan" ]]; then
+            local plan_dir="${PLAN_DIR:-plans}"
+            # Strip trailing slash to prevent double-slash in paths
+            plan_dir="${plan_dir%/}"
+            local plan_file="$plan_dir/$ISSUE_ID.md"
+
+            # Check project plans directory first
+            if [[ -f "$plan_file" ]]; then
+                info "Plan file created at $plan_file - marking issue as PLANNED"
+                issue_set_state "$ISSUE_ID" "PLANNED"
+                break
+            fi
+
+            # Fallback: Check .claude/plans/ and copy most recent plan
+            if [[ -d "$HOME/.claude/plans" ]]; then
+                local latest_plan
+                latest_plan=$(ls -t "$HOME/.claude/plans"/*.md 2>/dev/null | head -1)
+
+                if [[ -n "$latest_plan" && -f "$latest_plan" ]]; then
+                    # Check if plan is newer than iteration start
+                    if [[ "$latest_plan" -nt "$log_file" ]]; then
+                        info "Found plan in .claude/plans/ - copying to $plan_file"
+                        mkdir -p "$plan_dir"
+                        cp "$latest_plan" "$plan_file"
+                        issue_set_state "$ISSUE_ID" "PLANNED"
+                        break
+                    fi
+                fi
+            fi
+        fi
+
         # Run validation if configured
         if [[ -n "${TEST_COMMAND:-}" ]]; then
             spinner "Running tests"
@@ -285,7 +326,13 @@ run_loop() {
     issue_unlock "$ISSUE_ID"
     trap - EXIT
 
-    completion_summary "$ISSUE_ID" "$iteration"
+    # Update dashboard
+    generate_progress_md
+
+    # Show completion summary
+    issue_load "$ISSUE_ID"
+    info "Completed $iteration iteration(s)"
+    info "Issue $ISSUE_ID state: $ISSUE_STATE"
 }
 
 # Initialize a new project

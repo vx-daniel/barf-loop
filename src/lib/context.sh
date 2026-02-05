@@ -156,7 +156,7 @@ context_get_usage_percent() {
     echo "$percent"
 }
 
-# Generate context status line for display
+# Generate context status line for display with progress bar
 # Usage: context_status_line <current_tokens> <model>
 context_status_line() {
     local current="$1"
@@ -167,11 +167,48 @@ context_status_line() {
     percent=$(context_get_usage_percent "$current" "$model")
     threshold=$(get_context_threshold "$model")
 
-    local status_line="Context: $current / $limit ($percent%)"
+    # Generate progress bar (20 characters wide)
+    local bar_width=20
+    local filled=$(( bar_width * percent / 100 ))
+    local empty=$(( bar_width - filled ))
+
+    # Color-code based on usage level (use colors from output.sh if available)
+    local bar_color=""
+    local reset_color=""
+    if [[ -n "${GREEN:-}" ]]; then
+        # Colors are available (defined in output.sh)
+        if (( percent >= 75 )); then
+            bar_color="$RED"
+        elif (( percent >= 50 )); then
+            bar_color="$YELLOW"
+        else
+            bar_color="$GREEN"
+        fi
+        reset_color="$RESET"
+    fi
+
+    # Build progress bar
+    local progress_bar="${bar_color}"
+    for ((i = 0; i < filled; i++)); do
+        progress_bar+="█"
+    done
+    progress_bar+="${reset_color}"
+    for ((i = 0; i < empty; i++)); do
+        progress_bar+="░"
+    done
+
+    # Spinner animation (cycles through different states)
+    local spinner_chars=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
+    local spinner_idx=$(( (SECONDS / 1) % 10 ))
+    local spinner="${BOLD}${BLUE}${spinner_chars[$spinner_idx]}${RESET}"
+
+    local status_line="$spinner Context Size: [$progress_bar] $current / $limit ($percent%)"
 
     # Add warning if over threshold
     if [[ "$current" -ge "$threshold" ]]; then
-        status_line="$status_line [WARNING: over ${CONTEXT_USAGE_PERCENT:-75}% threshold!]"
+        local warning_color=""
+        [[ -n "${RED:-}" ]] && warning_color="${BOLD}${RED}"
+        status_line="$status_line ${warning_color}⚠ THRESHOLD${reset_color}"
     fi
 
     echo "$status_line"

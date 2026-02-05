@@ -79,7 +79,7 @@ ${BOLD}USAGE:${RESET}
     barf plan [OPTIONS]
 
 ${BOLD}DESCRIPTION:${RESET}
-    Analyzes issue requirements and creates/updates IMPLEMENTATION_PLAN.md
+    Analyzes issue requirements and creates/updates plans/{issue_id}.md
     with a prioritized task list. Uses Opus model for complex reasoning.
 
 ${BOLD}OPTIONS:${RESET}
@@ -100,7 +100,7 @@ ${BOLD}USAGE:${RESET}
     barf build [OPTIONS]
 
 ${BOLD}DESCRIPTION:${RESET}
-    Implements tasks from IMPLEMENTATION_PLAN.md, runs tests,
+    Implements tasks from plans/{issue_id}.md, runs tests,
     and commits changes. Uses Sonnet model for speed.
 
 ${BOLD}OPTIONS:${RESET}

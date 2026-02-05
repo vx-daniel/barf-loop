@@ -102,6 +102,22 @@ BUILD_MODEL="sonnet"
     [ "$status" -eq 0 ]
 }
 
+@test "validate_config fails on ISSUES_DIR with trailing slash" {
+    create_barfrc 'ISSUES_DIR="issues/"'
+    cd "$TEST_TMPDIR"
+    run bash -c "source '$LIB_DIR/errors.sh'; source '$LIB_DIR/log.sh'; export LOG_FILE='$LOG_FILE'; source '$LIB_DIR/config.sh'; load_config"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"trailing slash"* ]]
+}
+
+@test "validate_config fails on PLAN_DIR with trailing slash" {
+    create_barfrc 'PLAN_DIR="plans/"'
+    cd "$TEST_TMPDIR"
+    run bash -c "source '$LIB_DIR/errors.sh'; source '$LIB_DIR/log.sh'; export LOG_FILE='$LOG_FILE'; source '$LIB_DIR/config.sh'; load_config"
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"trailing slash"* ]]
+}
+
 # Model context limits
 @test "MODEL_CONTEXT_LIMITS contains opus" {
     source "$LIB_DIR/config.sh"
