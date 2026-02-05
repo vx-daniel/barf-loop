@@ -268,6 +268,36 @@ EOF
     [[ "$result" == *"invalid_json"* ]]
 }
 
+@test "context_monitor_stream signals overflow when threshold exceeded" {
+    # Sonnet has 200k limit, 75% = 150k threshold (from default config)
+    # Send usage that exceeds threshold
+    cat > "$TEST_TMPDIR/input.json" <<'EOF'
+{"type":"message_start","parent_tool_use_id":null,"message":{"usage":{"cache_creation_input_tokens":160000}}}
+EOF
+
+    # Capture exit code explicitly (allow non-zero)
+    set +e
+    cat "$TEST_TMPDIR/input.json" | context_monitor_stream "sonnet" "" >/dev/null 2>&1
+    local exit_code=$?
+    set -e
+
+    # Should return 1 for overflow
+    [ "$exit_code" -eq 1 ]
+}
+
+@test "context_monitor_stream does not signal when under threshold" {
+    # Usage below 150k threshold
+    cat > "$TEST_TMPDIR/input.json" <<'EOF'
+{"type":"message_start","parent_tool_use_id":null,"message":{"usage":{"cache_creation_input_tokens":100000}}}
+EOF
+
+    # Should return 0 for success
+    cat "$TEST_TMPDIR/input.json" | context_monitor_stream "sonnet" "" >/dev/null 2>&1
+    local exit_code=$?
+
+    [ "$exit_code" -eq 0 ]
+}
+
 @test "context_display_update formats status line" {
     # Non-TTY test - verifies formatting logic without output
     # Display happens on stderr only if TTY

@@ -57,7 +57,13 @@ issue_parse_frontmatter() {
             case "$key" in
                 id) ISSUE_ID="$value" ;;
                 title) ISSUE_TITLE="$value" ;;
-                state) ISSUE_STATE="$value" ;;
+                state)
+                    # Normalize common typos/variants
+                    case "$value" in
+                        COMPLETE) ISSUE_STATE="COMPLETED" ;;
+                        *) ISSUE_STATE="$value" ;;
+                    esac
+                    ;;
                 parent) ISSUE_PARENT="$value" ;;
                 children) ISSUE_CHILDREN="$value" ;;
                 created) ISSUE_CREATED="$value" ;;
@@ -143,11 +149,6 @@ issue_update_metadata() {
     local value="$3"
     local path
     path=$(get_issue_path "$id")
-
-    # Handle locked files
-    if [[ -f "${path}.working" ]]; then
-        path="${path}.working"
-    fi
 
     local tmpfile
     tmpfile=$(mktemp)
@@ -284,8 +285,8 @@ All issues may be COMPLETED or STUCK."
 # Lock issue for exclusive access
 issue_lock() {
     local id="$1"
-    local path
-    path=$(get_issue_path "$id")
+    local issues_dir="${ISSUES_DIR:-issues}"
+    local path="${issues_dir}/${id}.md"
     local working_path="${path}.working"
 
     if [[ -f "$working_path" ]]; then
@@ -299,8 +300,8 @@ issue_lock() {
 # Unlock issue
 issue_unlock() {
     local id="$1"
-    local path
-    path=$(get_issue_path "$id")
+    local issues_dir="${ISSUES_DIR:-issues}"
+    local path="${issues_dir}/${id}.md"
     local working_path="${path}.working"
 
     if [[ -f "$working_path" ]]; then
@@ -312,8 +313,8 @@ issue_unlock() {
 # Check if issue is locked
 issue_is_locked() {
     local id="$1"
-    local path
-    path=$(get_issue_path "$id")
+    local issues_dir="${ISSUES_DIR:-issues}"
+    local path="${issues_dir}/${id}.md"
     [[ -f "${path}.working" ]]
 }
 

@@ -111,6 +111,21 @@ EOF
     [ "$count" -eq 2 ]
 }
 
+@test "issue_get_split_count works with locked file" {
+    cat > "$ISSUES_DIR/003.md.working" <<EOF
+---
+id=003
+title=Locked Issue
+state=IN_PROGRESS
+split_count=3
+---
+# Locked
+EOF
+    local count
+    count=$(issue_get_split_count "003")
+    [ "$count" -eq 3 ]
+}
+
 @test "issue_exists returns 0 for existing issue" {
     create_test_issue "001"
     issue_exists "001"
@@ -150,6 +165,38 @@ EOF
     issue_update_metadata "001" "split_count" "3"
     local count
     count=$(issue_get_split_count "001")
+    [ "$count" -eq 3 ]
+}
+
+@test "issue_update_metadata works with locked file" {
+    cat > "$ISSUES_DIR/004.md.working" <<EOF
+---
+id=004
+title=Locked for Update
+state=IN_PROGRESS
+split_count=0
+---
+# Content
+EOF
+    issue_update_metadata "004" "split_count" "1"
+    local count
+    count=$(issue_get_split_count "004")
+    [ "$count" -eq 1 ]
+}
+
+@test "issue_increment_split_count works with locked file" {
+    cat > "$ISSUES_DIR/005.md.working" <<EOF
+---
+id=005
+title=Locked for Increment
+state=IN_PROGRESS
+split_count=2
+---
+# Content
+EOF
+    issue_increment_split_count "005"
+    local count
+    count=$(issue_get_split_count "005")
     [ "$count" -eq 3 ]
 }
 
@@ -378,4 +425,38 @@ EOF
     local content
     content=$(cat "$ISSUES_DIR/001.md")
     [[ "$content" == *"Context overflow"* ]]
+}
+
+# ==================== State Normalization ====================
+
+@test "issue_load normalizes COMPLETE to COMPLETED" {
+    # Create issue with COMPLETE (typo)
+    cat > "$ISSUES_DIR/001.md" <<'EOF'
+---
+id=001
+title=Test Issue
+state=COMPLETE
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Test
+EOF
+    issue_load "001"
+    [ "$ISSUE_STATE" = "COMPLETED" ]
+}
+
+@test "issue_get_state normalizes COMPLETE to COMPLETED" {
+    cat > "$ISSUES_DIR/001.md" <<'EOF'
+---
+id=001
+state=COMPLETE
+---
+# Test
+EOF
+    local state
+    state=$(issue_get_state "001")
+    [ "$state" = "COMPLETED" ]
 }

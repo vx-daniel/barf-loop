@@ -2,6 +2,7 @@
 id=XXX
 title=Issue Title Here
 state=NEW
+# Valid states: NEW, INTERVIEWED, PLANNED, IN_PROGRESS, COMPLETED, STUCK, SPLIT
 parent=
 children=
 created=YYYY-MM-DD

@@ -170,3 +170,39 @@ EOF
     result=$(get_issue_path "001-2")
     [ "$result" = "$TEST_TMPDIR/issues/001-2.md" ]
 }
+
+@test "get_issue_path returns .working path when base file missing" {
+    export ISSUES_DIR="$TEST_TMPDIR/issues"
+    mkdir -p "$TEST_TMPDIR/issues"
+    touch "$TEST_TMPDIR/issues/001.md.working"
+
+    result=$(get_issue_path "001")
+    [ "$result" = "$TEST_TMPDIR/issues/001.md.working" ]
+}
+
+@test "get_issue_path returns base path when unlocked" {
+    export ISSUES_DIR="$TEST_TMPDIR/issues"
+    mkdir -p "$TEST_TMPDIR/issues"
+    touch "$TEST_TMPDIR/issues/001.md"
+
+    result=$(get_issue_path "001")
+    [ "$result" = "$TEST_TMPDIR/issues/001.md" ]
+}
+
+@test "get_issue_path prefers base path over .working when both exist" {
+    export ISSUES_DIR="$TEST_TMPDIR/issues"
+    mkdir -p "$TEST_TMPDIR/issues"
+    touch "$TEST_TMPDIR/issues/001.md"
+    touch "$TEST_TMPDIR/issues/001.md.working"
+
+    result=$(get_issue_path "001")
+    [ "$result" = "$TEST_TMPDIR/issues/001.md" ]
+}
+
+@test "get_issue_path returns base path when neither file exists" {
+    export ISSUES_DIR="$TEST_TMPDIR/issues"
+    mkdir -p "$TEST_TMPDIR/issues"
+
+    result=$(get_issue_path "001")
+    [ "$result" = "$TEST_TMPDIR/issues/001.md" ]
+}

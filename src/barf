@@ -170,19 +170,43 @@ run_claude_iteration() {
     spinner "Running Claude ($model)"
     local start_time=$SECONDS
 
-    # Run Claude with acceptEdits permission mode to allow file writes
-    if substitute_prompt_vars "$prompt_file" | claude -p \
-        --permission-mode acceptEdits \
-        --output-format stream-json \
-        --model "$model" \
-        --verbose 2>&1 | context_monitor_stream "$model" > "$log_file"; then
-        local duration=$((SECONDS - start_time))
-        context_display_clear
+    # Create temp file for Claude PID
+    local claude_pid_file
+    claude_pid_file=$(mktemp)
+    trap "rm -f '$claude_pid_file'" RETURN
+
+    # Disable auto-compact to maximize context retention
+    export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100
+
+    # Run Claude with PID capture for real-time interruption
+    # Use process substitution to background Claude and capture its PID
+    local monitor_exit=0
+    {
+        substitute_prompt_vars "$prompt_file" | {
+            claude -p \
+                --permission-mode acceptEdits \
+                --output-format stream-json \
+                --model "$model" \
+                --verbose 2>&1 &
+            local claude_pid=$!
+            echo "$claude_pid" > "$claude_pid_file"
+            wait "$claude_pid"
+        } | context_monitor_stream "$model" "$claude_pid_file" > "$log_file"
+    } || monitor_exit=$?
+
+    local duration=$((SECONDS - start_time))
+    context_display_clear
+
+    # Return codes: 0=success, 1=overflow, 2=error
+    if [[ $monitor_exit -eq 1 ]]; then
         spinner_done "$duration"
-        return 0
+        return 1  # Overflow detected during execution
+    elif [[ $monitor_exit -eq 0 ]]; then
+        spinner_done "$duration"
+        return 0  # Success
     else
         spinner_fail "Claude exited with error"
-        return 2
+        return 2  # Other error
     fi
 }
 
@@ -243,30 +267,71 @@ run_loop() {
         local claude_result=0
         run_claude_iteration "$model" "$prompt_file" "$log_file" || claude_result=$?
 
-        if [[ $claude_result -eq 2 ]]; then
-            warn "Claude execution failed"
-            break
-        fi
+        if [[ $claude_result -eq 1 ]]; then
+            # Overflow detected during execution (interrupted)
+            info "Context threshold exceeded during iteration - triggering split"
 
-        # Parse context usage from output
-        local context_usage
-        context_usage=$(context_parse_usage "$log_file")
-        info "Final $(context_status_line "$context_usage" "$model")"
+            # Parse partial usage from incomplete log
+            context_usage=$(context_parse_usage "$log_file")
+            info "Partial context: $context_usage tokens"
 
-        # Check for context overflow
-        if ! context_check_overflow "$context_usage" "$model"; then
-            warn "Context threshold exceeded!"
+            # Decide split or escalate
             local action
             action=$(context_handle_overflow "$ISSUE_ID")
 
             if [[ "$action" == "split" ]]; then
-                info "Triggering issue split (split #$(issue_get_split_count "$ISSUE_ID"))"
-                # Switch to split prompt for next iteration
+                info "Running split iteration (split #$(issue_get_split_count "$ISSUE_ID"))"
+
+                # Switch to split prompt for immediate split iteration
                 prompt_file="$PROMPTS_DIR/PROMPT_split.md"
                 model="${SPLIT_MODEL:-sonnet}"
+
+                # Run split iteration with separate log file
+                log_file=".logs/iteration_${ISSUE_ID}_${iteration}_split.json"
+                info ""
+                info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+                info "🔀 Running split iteration"
+                info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+                info ""
+
+                BARF_MODE="split"
+                run_claude_iteration "$model" "$prompt_file" "$log_file"
+
+                # After split, exit workflow
+                info ""
+                info "Split iteration completed - exiting"
+                break
             else
                 info "Max splits reached - escalating to extended context model"
                 model="${EXTENDED_CONTEXT_MODEL:-opus}"
+                # Continue with next iteration using larger model
+            fi
+
+        elif [[ $claude_result -eq 2 ]]; then
+            warn "Claude execution failed"
+            break
+
+        else
+            # Normal completion - parse final usage
+            local context_usage
+            context_usage=$(context_parse_usage "$log_file")
+            info "Final $(context_status_line "$context_usage" "$model")"
+
+            # Check for post-iteration overflow
+            if ! context_check_overflow "$context_usage" "$model"; then
+                warn "Context threshold exceeded!"
+                local action
+                action=$(context_handle_overflow "$ISSUE_ID")
+
+                if [[ "$action" == "split" ]]; then
+                    info "Triggering issue split (split #$(issue_get_split_count "$ISSUE_ID"))"
+                    # Switch to split prompt for next iteration
+                    prompt_file="$PROMPTS_DIR/PROMPT_split.md"
+                    model="${SPLIT_MODEL:-sonnet}"
+                else
+                    info "Max splits reached - escalating to extended context model"
+                    model="${EXTENDED_CONTEXT_MODEL:-opus}"
+                fi
             fi
         fi
 

@@ -16,7 +16,7 @@ It is automatically created and updated by barf.
 ## Validation
 
 ```bash
-# Run all unit tests (182 tests across 8 test suites)
+# Run all unit tests (241 tests across 11 test suites)
 bats tests/unit/*.bats
 
 # Run specific test suite
@@ -34,6 +34,13 @@ bats tests/unit/context.bats    # Context management (21 tests)
 - `PROGRESS.md` - Auto-generated dashboard (updated by `barf status`)
 
 ## Patterns
+
+### Claude Code Configuration
+
+- **Auto-compact deferred:** Barf sets `CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100` before launching Claude
+  - Preserves full conversation context until absolutely necessary
+  - Critical for long debugging sessions with context overflow handling
+  - Exported in `src/barf:177` (run_claude_iteration function)
 
 <!-- Discovered coding patterns and conventions -->
 

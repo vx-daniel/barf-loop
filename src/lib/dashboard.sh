@@ -147,6 +147,9 @@ EOF
     old_nullglob=$(shopt -p nullglob || true)
     shopt -s nullglob
 
+    # Collect issues into array for sorting
+    declare -a issues=()
+
     for file in "$issues_dir"/*.md; do
         [[ -f "$file" ]] || continue
         [[ "$(basename "$file")" == "TEMPLATE.md" ]] && continue
@@ -165,6 +168,25 @@ EOF
             [[ -n "$id" && -n "$title" && -n "$state" ]] && break
         done < "$file"
 
+        # Skip issues with missing fields
+        [[ -z "$id" || -z "$title" || -z "$state" ]] && continue
+
+        # Store as "sortkey|id|state|title"
+        # Sort key handles split issues: 001 -> "001.0", 001-1 -> "001.1"
+        local sort_key
+        if [[ "$id" =~ ^([0-9]+)-([0-9]+)$ ]]; then
+            # Split child: 001-1 -> sort as 001.1
+            sort_key="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
+        else
+            # Regular issue: 001 -> sort as 001.0
+            sort_key="${id}.0"
+        fi
+
+        issues+=("${sort_key}|${id}|${state}|${title}")
+    done
+
+    # Sort numerically by sort key, then output
+    printf '%s\n' "${issues[@]}" | sort -t'|' -k1,1V | while IFS='|' read -r sort_key id state title; do
         echo "- **$id** [$state] $title" >> "$progress_file"
     done
 

@@ -73,11 +73,18 @@ validate_issue_id() {
 
 # Get full path to issue file
 # Usage: get_issue_path "001" -> "/path/to/issues/001.md"
+# Automatically returns .working path if file is locked
 get_issue_path() {
     local id="$1"
     local issues_dir="${ISSUES_DIR:-issues}"
+    local path="${issues_dir}/${id}.md"
 
-    echo "${issues_dir}/${id}.md"
+    # Handle locked files (.working suffix)
+    if [[ ! -f "$path" ]] && [[ -f "${path}.working" ]]; then
+        echo "${path}.working"
+    else
+        echo "$path"
+    fi
 }
 
 # Determine script directory (handles symlinks)

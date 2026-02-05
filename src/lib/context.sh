@@ -55,11 +55,14 @@ _context_spinner_loop() {
 
 # Monitor Claude stream output for context updates
 # Parses usage objects in real-time and displays progressive updates
-# Usage: claude ... | context_monitor_stream "$model" | tee "$log_file"
+# Usage: claude ... | context_monitor_stream "$model" [claude_pid_file] | tee "$log_file"
+# Returns: 0=success, 1=overflow detected and interrupted
 context_monitor_stream() {
     local model="$1"
+    local claude_pid_file="${2:-}"
     local last_context=0
     local current_tool=""
+    local overflow_detected=false
 
     # Create temp files for spinner process communication
     local context_file tool_file
@@ -111,14 +114,41 @@ context_monitor_stream() {
         if [[ -n "$current_context" && "$current_context" -gt "$last_context" ]]; then
             last_context="$current_context"
             echo "$last_context" > "$context_file"
+
+            # Check for threshold overflow in real-time
+            if [[ "$overflow_detected" == false ]]; then
+                local threshold
+                threshold=$(get_context_threshold "$model")
+
+                if [[ "$last_context" -ge "$threshold" ]]; then
+                    overflow_detected=true
+
+                    # Interrupt Claude if PID available
+                    if [[ -n "$claude_pid_file" && -f "$claude_pid_file" ]]; then
+                        local claude_pid
+                        claude_pid=$(cat "$claude_pid_file" 2>/dev/null || echo "")
+
+                        if [[ -n "$claude_pid" ]] && kill -0 "$claude_pid" 2>/dev/null; then
+                            # Send SIGTERM for clean shutdown
+                            kill -TERM "$claude_pid" 2>/dev/null || true
+                        fi
+                    fi
+                fi
+            fi
         fi
     done
 
     # Cleanup: stop spinner and remove temp files
     if [[ -n "$spinner_pid" ]]; then
-        rm -f "$context_file" "$tool_file"  # Signal spinner to stop
+        rm -f "$context_file" "$tool_file"
         wait "$spinner_pid" 2>/dev/null || true
     fi
+
+    # Return overflow status
+    if [[ "$overflow_detected" == true ]]; then
+        return 1
+    fi
+    return 0
 }
 
 # Display context update on same line (TTY only)
@@ -279,9 +309,9 @@ context_status_line() {
         spinner_idx=$(( RANDOM % 10 ))
     fi
 
-    local spinner="${BOLD}${YELLOW}${spinner_chars[$spinner_idx]}${RESET}"
+    local spinner="${BOLD}${YELLOW}${spinner_chars[$spinner_idx]} ${RESET}"
 
-    local status_line="$spinner Context Size: [$progress_bar] $current / $limit ($percent%)"
+    local status_line="Context Size: [$progress_bar] $current / $limit ($percent%)"
 
     # Append tool name if available
     if [[ -n "$tool_name" ]]; then
@@ -297,5 +327,5 @@ context_status_line() {
         status_line="$status_line ${warning_color}THRESHOLD${reset_color}"
     fi
 
-    echo "$status_line"
+    echo "$spinner $status_line"
 }
