@@ -213,9 +213,6 @@ run_loop() {
             break
         fi
 
-        # Show iteration header
-        iteration_header "$iteration" "$ISSUE_ID" "$MODE" "$model"
-
         # Load current issue state
         issue_load "$ISSUE_ID"
 
@@ -224,6 +221,9 @@ run_loop() {
             info "Issue already completed"
             break
         fi
+
+        # Show iteration header (after loading issue to have title)
+        iteration_header "$iteration" "$ISSUE_ID" "$MODE" "$model" "$ISSUE_TITLE"
 
         # Transition state at start of first iteration
         if [[ $iteration -eq 0 && "$MODE" == "build" ]]; then

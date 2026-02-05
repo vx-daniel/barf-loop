@@ -165,11 +165,17 @@ iteration_header() {
     local issue_id="$2"
     local mode="$3"
     local model="$4"
+    local issue_title="${5:-}"
 
     echo ""
     echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-    echo -e "🔨 ${BOLD}ITERATION $iteration${RESET} - Issue $issue_id"
-    echo -e "Mode: $mode | Model: $model"
+    if [[ -n "$issue_title" ]]; then
+        echo -e "🔨 ${BOLD}Issue $issue_id: $issue_title${RESET}"
+        echo -e "Mode: $mode | Model: $model | Iteration: $iteration"
+    else
+        echo -e "🔨 ${BOLD}ITERATION $iteration${RESET} - Issue $issue_id"
+        echo -e "Mode: $mode | Model: $model"
+    fi
     echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
     echo ""
 }

@@ -212,7 +212,7 @@ state_transition() {
     fi
 
     issue_set_state "$id" "$new_state"
-    log_ "Issue $id: $current_state → $new_state"
+    log_info "Issue $id: $current_state → $new_state"
 }
 
 # ==================== Auto-Selection ====================
@@ -261,7 +261,7 @@ auto_select_issue() {
     for state in $states; do
         local issue
         if issue=$(find_first_issue_by_state "$state"); then
-            echo "$issue"
+            echo "$issue" 
             return 0
         fi
     done

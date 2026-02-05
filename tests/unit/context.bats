@@ -5,6 +5,7 @@ load '../helpers/test_helper'
 
 setup() {
     setup_test_env
+    load_lib "output"
     load_lib "errors"
     load_lib "log"
     load_lib "config"
@@ -200,6 +201,35 @@ EOF
     result=$(context_status_line 50000 "sonnet")
     # Should contain a spinner character
     [[ "$result" =~ ⠋|⠙|⠹|⠸|⠼|⠴|⠦|⠧|⠇|⠏ ]]
+}
+
+@test "context_status_line spinner animation cycles through frames" {
+    # Call multiple times over 1 second and collect unique frames
+    local frames_seen=()
+    for i in {1..20}; do
+        result=$(context_status_line 50000 "sonnet")
+        if [[ "$result" =~ (⠋|⠙|⠹|⠸|⠼|⠴|⠦|⠧|⠇|⠏) ]]; then
+            frames_seen+=("${BASH_REMATCH[1]}")
+        fi
+        sleep 0.05  # 50ms between samples
+    done
+
+    # Should see multiple different frames (not frozen on one)
+    local unique_frames=$(printf '%s\n' "${frames_seen[@]}" | sort -u | wc -l)
+    [ "$unique_frames" -ge 3 ]
+}
+
+@test "context_status_line includes tool name when provided" {
+    result=$(context_status_line 50000 "sonnet" "Read")
+    [[ "$result" =~ Read ]]
+}
+
+@test "context_status_line works without tool name" {
+    result=$(context_status_line 50000 "sonnet" "")
+    # Should still work, just without tool name
+    [[ "$result" =~ "Context Size" ]]
+    # Should not contain pipe separator when no tool name
+    [[ ! "$result" =~ " | " ]]
 }
 
 # Stream monitoring

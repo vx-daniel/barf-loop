@@ -32,12 +32,50 @@ context_parse_usage() {
     echo "${result:-0}"
 }
 
+# Background spinner animation process
+# Continuously redraws status line for smooth spinner animation
+_context_spinner_loop() {
+    local model="$1"
+    local context_file="$2"
+    local tool_file="${context_file}.tool"
+
+    while [[ -f "$context_file" ]]; do
+        if [[ -s "$context_file" ]]; then
+            local current tool_name
+            current=$(cat "$context_file" 2>/dev/null || echo "0")
+            tool_name=$(cat "$tool_file" 2>/dev/null || echo "")
+
+            if [[ "$current" -gt 0 ]]; then
+                context_display_update "$current" "$model" "$tool_name"
+            fi
+        fi
+        sleep 0.1  # 100ms refresh rate for smooth spinner animation
+    done
+}
+
 # Monitor Claude stream output for context updates
 # Parses usage objects in real-time and displays progressive updates
 # Usage: claude ... | context_monitor_stream "$model" | tee "$log_file"
 context_monitor_stream() {
     local model="$1"
     local last_context=0
+    local current_tool=""
+
+    # Create temp files for spinner process communication
+    local context_file tool_file
+    context_file=$(mktemp)
+    tool_file="${context_file}.tool"
+    trap "rm -f '$context_file' '$tool_file'" EXIT
+
+    # Initialize tool file
+    echo "" > "$tool_file"
+
+    # Start background spinner animation (only if TTY)
+    local spinner_pid=""
+    if [[ -t 2 ]]; then
+        _context_spinner_loop "$model" "$context_file" &
+        spinner_pid=$!
+    fi
 
     while IFS= read -r line; do
         # Pass through all lines to stdout (for tee/logging)
@@ -54,25 +92,47 @@ context_monitor_stream() {
             | ((.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0))
         ' 2>/dev/null || echo "")
 
-        # Update display if context changed
+        # Extract tool name from assistant messages (tool_use blocks)
+        local tool_name
+        tool_name=$(echo "$line" | jq -r '
+            select(.type == "assistant" and .message.content != null)
+            | .message.content[]?
+            | select(.type == "tool_use")
+            | .name
+        ' 2>/dev/null | head -1 || echo "")
+
+        # Update current tool name if found
+        if [[ -n "$tool_name" ]]; then
+            current_tool="$tool_name"
+            echo "$current_tool" > "$tool_file"
+        fi
+
+        # Update context value for spinner process
         if [[ -n "$current_context" && "$current_context" -gt "$last_context" ]]; then
             last_context="$current_context"
-            context_display_update "$current_context" "$model"
+            echo "$last_context" > "$context_file"
         fi
     done
+
+    # Cleanup: stop spinner and remove temp files
+    if [[ -n "$spinner_pid" ]]; then
+        rm -f "$context_file" "$tool_file"  # Signal spinner to stop
+        wait "$spinner_pid" 2>/dev/null || true
+    fi
 }
 
 # Display context update on same line (TTY only)
-# Usage: context_display_update <tokens> <model>
+# Usage: context_display_update <tokens> <model> [tool_name]
 context_display_update() {
     local current="$1"
     local model="$2"
+    local tool_name="${3:-}"
 
     # Only display if stderr is a TTY
     if [[ -t 2 ]]; then
         local status
-        status=$(context_status_line "$current" "$model")
-        printf "\rINFO: %s" "$status" >&2
+        status=$(context_status_line "$current" "$model" "$tool_name")
+        printf "\r%s" "$status" >&2
     fi
 }
 
@@ -157,10 +217,11 @@ context_get_usage_percent() {
 }
 
 # Generate context status line for display with progress bar
-# Usage: context_status_line <current_tokens> <model>
+# Usage: context_status_line <current_tokens> <model> [tool_name]
 context_status_line() {
     local current="$1"
     local model="$2"
+    local tool_name="${3:-}"
 
     local limit percent threshold
     limit=$(get_model_context_limit "$model")
@@ -187,28 +248,53 @@ context_status_line() {
         reset_color="$RESET"
     fi
 
-    # Build progress bar
+    # Build progress bar with caution zone (40-60% positions always show ▒ background)
     local progress_bar="${bar_color}"
-    for ((i = 0; i < filled; i++)); do
-        progress_bar+="█"
+    for ((i = 0; i < bar_width; i++)); do
+        if (( i < filled )); then
+            # Filled portion
+            progress_bar+="█"
+        else
+            # Empty portion - check if position is in caution zone (40-60% of bar width)
+            local percent_pos=$(( i * 100 / bar_width ))
+            if (( percent_pos >= 40 && percent_pos < 60 )); then
+                progress_bar+="${reset_color}▒"
+            else
+                progress_bar+="${reset_color}░"
+            fi
+        fi
     done
     progress_bar+="${reset_color}"
-    for ((i = 0; i < empty; i++)); do
-        progress_bar+="░"
-    done
 
-    # Spinner animation (cycles through different states)
+    # Spinner animation (cycles every 100ms for smooth animation)
     local spinner_chars=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
-    local spinner_idx=$(( (SECONDS / 1) % 10 ))
-    local spinner="${BOLD}${BLUE}${spinner_chars[$spinner_idx]}${RESET}"
+    local spinner_idx=0
+
+    # Try nanosecond precision (Linux), fallback to random on unsupported systems
+    if ns=$(date +%s%N 2>/dev/null) && [[ "$ns" != *"N"* ]]; then
+        # Convert nanoseconds to deciseconds (100ms) and get frame index (0-9)
+        spinner_idx=$(( ns / 100000000 % 10 ))
+    else
+        # Fallback for systems without nanosecond support (macOS)
+        spinner_idx=$(( RANDOM % 10 ))
+    fi
+
+    local spinner="${BOLD}${YELLOW}${spinner_chars[$spinner_idx]}${RESET}"
 
     local status_line="$spinner Context Size: [$progress_bar] $current / $limit ($percent%)"
+
+    # Append tool name if available
+    if [[ -n "$tool_name" ]]; then
+        # status_line="$status_line | ${BOLD}${tool_name}${RESET}"
+        status_line="${BOLD}${BLUE}${tool_name}${RESET} | $status_line"
+
+    fi
 
     # Add warning if over threshold
     if [[ "$current" -ge "$threshold" ]]; then
         local warning_color=""
         [[ -n "${RED:-}" ]] && warning_color="${BOLD}${RED}"
-        status_line="$status_line ${warning_color}⚠ THRESHOLD${reset_color}"
+        status_line="$status_line ${warning_color}THRESHOLD${reset_color}"
     fi
 
     echo "$status_line"

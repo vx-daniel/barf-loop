@@ -24,7 +24,7 @@ set_defaults() {
     LOG_FILE="${LOG_FILE:-.logs/barf.log}"
 
     # Modes
-    DEFAULT_MODE="${DEFAULT_MODE:-build}"
+    DEFAULT_MODE="${DEFAULT_MODE:-plan}"
     MAX_ITERATIONS="${MAX_ITERATIONS:-0}"
 
     # Validation commands
@@ -154,7 +154,11 @@ get_context_threshold() {
     local model="$1"
     local limit percent
     limit=$(get_model_context_limit "$model")
-    percent="${CONTEXT_USAGE_PERCENT:-75}"
+    percent="${CONTEXT_USAGE_PERCENT}"
 
     echo $(( limit * percent / 100 ))
 }
+
+# Initialize defaults when config.sh is sourced
+# This ensures defaults are always available, even in tests
+set_defaults
