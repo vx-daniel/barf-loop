@@ -24,11 +24,23 @@ else
 fi
 
 # Show version
+#
+# Displays barf version information.
+#
+# Outputs:
+#   Version string to stdout
+#
 show_version() {
     echo "barf $BARF_VERSION"
 }
 
 # Show main help
+#
+# Displays comprehensive CLI usage help with modes, options, and examples.
+#
+# Outputs:
+#   Formatted help text to stdout
+#
 show_help() {
     cat <<EOF
 ${BOLD}barf${RESET} - Bash AI-driven Recursive Feedback loop
@@ -41,6 +53,7 @@ ${BOLD}MODES:${RESET}
     plan     Plan implementation for an issue
     build    Build/implement planned issue
     status   Show progress dashboard
+    doctor   Run health check diagnostics
 
 ${BOLD}OPTIONS:${RESET}
     --issue=ID     Specific issue ID (default: auto-select)
@@ -69,6 +82,15 @@ EOF
 }
 
 # Show command-specific help
+#
+# Displays detailed help for a specific mode (init, plan, build, status, doctor).
+#
+# Arguments:
+#   $1 - Mode name
+#
+# Outputs:
+#   Mode-specific help text to stdout
+#
 show_command_help() {
     local mode="$1"
 
@@ -155,6 +177,31 @@ ${BOLD}EXAMPLES:${RESET}
     barf init
 EOF
             ;;
+        doctor)
+            cat <<EOF
+${BOLD}barf doctor${RESET} - Run health check diagnostics
+
+${BOLD}USAGE:${RESET}
+    barf doctor
+
+${BOLD}DESCRIPTION:${RESET}
+    Verifies your barf installation and project configuration:
+    - Checks Bash version (4.0+ required)
+    - Validates dependencies (claude, jq)
+    - Checks .barfrc configuration
+    - Verifies directories (issues/, plans/, .logs/)
+    - Reports log file size
+    - Detects incomplete work (.working files)
+
+${BOLD}EXAMPLES:${RESET}
+    barf doctor                    # Run all health checks
+    barf doctor > health.txt       # Save report to file
+
+${BOLD}EXIT CODES:${RESET}
+    0   All checks passed (or only warnings)
+    1   Critical errors found
+EOF
+            ;;
         *)
             show_help
             ;;
@@ -162,6 +209,20 @@ EOF
 }
 
 # Iteration header
+#
+# Displays formatted header for each iteration showing issue ID, mode, model.
+# Includes optional issue title.
+#
+# Arguments:
+#   $1 - Iteration number
+#   $2 - Issue ID
+#   $3 - Mode (plan, build, split)
+#   $4 - Model name
+#   $5 - Issue title (optional)
+#
+# Outputs:
+#   Formatted header with Unicode box drawing to stdout
+#
 iteration_header() {
     local iteration="$1"
     local issue_id="$2"
@@ -183,24 +244,62 @@ iteration_header() {
 }
 
 # Spinner start
+#
+# Displays loading message with hourglass icon.
+# Use with spinner_done or spinner_fail to complete.
+#
+# Arguments:
+#   $1 - Message to display
+#
+# Side effects:
+#   - Outputs to stdout without newline (for inline completion)
+#
 spinner() {
     local message="$1"
     echo -en "⏳ $message... "
 }
 
 # Spinner done
+#
+# Completes spinner with success checkmark and optional duration.
+#
+# Arguments:
+#   $1 - Duration in seconds (optional, default: 0)
+#
+# Outputs:
+#   Completion message with green checkmark to stdout
+#
 spinner_done() {
     local duration="${1:-0}"
     echo -e "${GREEN}✓${RESET} Done (${duration}s)"
 }
 
 # Spinner failed
+#
+# Completes spinner with failure X and error message.
+#
+# Arguments:
+#   $1 - Error message (default: "Failed")
+#
+# Outputs:
+#   Error message with red X to stdout
+#
 spinner_fail() {
     local message="${1:-Failed}"
     echo -e "${RED}✗${RESET} $message"
 }
 
 # Completion summary
+#
+# Displays success banner when issue completes.
+#
+# Arguments:
+#   $1 - Issue ID
+#   $2 - Number of iterations
+#
+# Outputs:
+#   Formatted completion banner to stdout
+#
 completion_summary() {
     local issue_id="$1"
     local iterations="$2"
@@ -213,11 +312,29 @@ completion_summary() {
 }
 
 # Warning message
+#
+# Displays yellow warning message to stderr.
+#
+# Arguments:
+#   $* - Warning message
+#
+# Outputs:
+#   Formatted warning to stderr
+#
 warn() {
     echo -e "${YELLOW}WARNING:${RESET} $*" >&2
 }
 
 # Info message
+#
+# Displays informational message to stderr.
+#
+# Arguments:
+#   $* - Info message
+#
+# Outputs:
+#   Message to stderr
+#
 info() {
     echo -e "${BLUE}INFO:${RESET} $*"
 }

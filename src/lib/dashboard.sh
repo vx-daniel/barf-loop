@@ -2,21 +2,40 @@
 # lib/dashboard.sh - Progress dashboard and status display (Tier 2)
 set -Eeuo pipefail
 
+# Source constants
+source "${BASH_SOURCE%/*}/constants.sh"
+
 # Progress bar characters
 readonly PROGRESS_FILLED="█"
 readonly PROGRESS_EMPTY="░"
 
 # Render a progress bar
-# Usage: render_progress_bar <percent> <width>
+#
+# Creates a visual progress bar using block characters.
+# Clamped to 0-100% range.
+#
+# Arguments:
+#   $1 - Percent complete (0-100)
+#   $2 - Bar width in characters (default: 10)
+#
+# Returns:
+#   0 (success)
+#
+# Outputs:
+#   Progress bar string to stdout
+#
+# Examples:
+#   bar=$(render_progress_bar 75 20)
+#
 render_progress_bar() {
     local percent="$1"
     local width="${2:-10}"
 
     # Clamp to 0-100
     (( percent < 0 )) && percent=0
-    (( percent > 100 )) && percent=100
+    (( percent > MAX_PERCENT_VALUE )) && percent="$MAX_PERCENT_VALUE"
 
-    local filled=$(( width * percent / 100 ))
+    local filled=$(( width * percent / PERCENT_DIVISOR ))
     local empty=$(( width - filled ))
 
     local bar=""
@@ -31,7 +50,22 @@ render_progress_bar() {
 }
 
 # Count issues by state
-# Usage: count_issues_by_state "NEW"
+#
+# Counts issue files matching a specific state by parsing frontmatter.
+# Skips .working files.
+#
+# Arguments:
+#   $1 - State to count (e.g., "NEW", "PLANNED", "IN_PROGRESS", "COMPLETED")
+#
+# Returns:
+#   0 (success)
+#
+# Outputs:
+#   Integer count to stdout
+#
+# Examples:
+#   completed=$(count_issues_by_state "COMPLETED")
+#
 count_issues_by_state() {
     local target_state="$1"
     local issues_dir="${ISSUES_DIR:-issues}"
@@ -64,6 +98,18 @@ count_issues_by_state() {
 }
 
 # Count total issues (excluding template)
+#
+# Counts all .md files in issues directory, excluding TEMPLATE.md and .working files.
+#
+# Returns:
+#   0 (success)
+#
+# Outputs:
+#   Integer count to stdout
+#
+# Examples:
+#   total=$(count_total_issues)
+#
 count_total_issues() {
     local issues_dir="${ISSUES_DIR:-issues}"
     local count=0
@@ -83,6 +129,19 @@ count_total_issues() {
 }
 
 # Calculate overall progress percentage
+#
+# Computes percentage of completed issues vs total issues.
+# Returns 0 if no issues exist.
+#
+# Returns:
+#   0 (success)
+#
+# Outputs:
+#   Percentage as integer (0-100) to stdout
+#
+# Examples:
+#   progress=$(calculate_progress)
+#
 calculate_progress() {
     local total
     total=$(count_total_issues)
@@ -95,10 +154,21 @@ calculate_progress() {
     local completed
     completed=$(count_issues_by_state "COMPLETED")
 
-    echo $(( completed * 100 / total ))
+    echo $(( completed * PERCENT_MULTIPLIER / total ))
 }
 
 # Generate PROGRESS.md file
+#
+# Creates or updates PROGRESS.md with project status dashboard.
+# Includes progress bar, state counts, and grouped issue lists.
+#
+# Side effects:
+#   - Writes/overwrites PROGRESS.md file
+#   - Reads all issue files to gather statistics
+#
+# Examples:
+#   generate_progress_md
+#
 generate_progress_md() {
     local progress_file="${PROGRESS_FILE:-PROGRESS.md}"
     local issues_dir="${ISSUES_DIR:-issues}"
@@ -194,12 +264,32 @@ EOF
 }
 
 # Show status in markdown format
+#
+# Generates and displays PROGRESS.md content.
+#
+# Side effects:
+#   - Updates PROGRESS.md file
+#   - Outputs markdown to stdout
+#
+# Examples:
+#   show_status_markdown
+#
 show_status_markdown() {
     generate_progress_md
     cat "${PROGRESS_FILE:-PROGRESS.md}"
 }
 
 # Show status in plain text format
+#
+# Displays compact text status with progress bar and state counts.
+# No file I/O, suitable for quick status checks.
+#
+# Outputs:
+#   Formatted status text to stdout
+#
+# Examples:
+#   show_status_text
+#
 show_status_text() {
     local total completed percent bar
     total=$(count_total_issues)
@@ -218,6 +308,16 @@ show_status_text() {
 }
 
 # Show status in JSON format
+#
+# Outputs project status as structured JSON for programmatic use.
+# Includes total, progress percentage, and state counts.
+#
+# Outputs:
+#   JSON object to stdout
+#
+# Examples:
+#   show_status_json | jq '.progress_percent'
+#
 show_status_json() {
     local total completed in_progress planned new stuck split percent
 

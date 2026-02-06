@@ -45,7 +45,7 @@ PUSH_STRATEGY="iteration"
 
 # ==================== Logging ====================
 # Log level: DEBUG, INFO, WARN, ERROR
-LOG_LEVEL="INFO"
+LOG_LEVEL="DEBUG"
 
 # ==================== Plugins ====================
 PLUGIN_DIR="plugins"

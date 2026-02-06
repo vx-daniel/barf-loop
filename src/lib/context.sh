@@ -2,6 +2,9 @@
 # lib/context.sh - Context management and overflow handling (Tier 2)
 set -Eeuo pipefail
 
+# Source constants
+source "${BASH_SOURCE%/*}/constants.sh"
+
 # Parse token usage from Claude stream-json output
 # Returns: total context size (cache_creation + cache_read tokens)
 # Usage: context_parse_usage "/path/to/output.json"
@@ -33,7 +36,19 @@ context_parse_usage() {
 }
 
 # Background spinner animation process
-# Continuously redraws status line for smooth spinner animation
+#
+# Continuously redraws status line for smooth spinner animation.
+# Runs in background, polling temp files for context updates.
+#
+# Arguments:
+#   $1 - Model name (e.g., "opus", "sonnet")
+#   $2 - Context file path (temp file with current token count)
+#
+# Side effects:
+#   - Reads from context_file and tool_file every 100ms
+#   - Calls context_display_update to refresh display
+#   - Runs until context_file is deleted
+#
 _context_spinner_loop() {
     local model="$1"
     local context_file="$2"
@@ -152,7 +167,21 @@ context_monitor_stream() {
 }
 
 # Display context update on same line (TTY only)
-# Usage: context_display_update <tokens> <model> [tool_name]
+#
+# Outputs a status line with progress bar and context size.
+# Only displays when stderr is a TTY (terminal).
+#
+# Arguments:
+#   $1 - Current token count
+#   $2 - Model name
+#   $3 - Tool name (optional)
+#
+# Side effects:
+#   - Writes to stderr with \r (carriage return) for in-place update
+#
+# Examples:
+#   context_display_update 50000 "sonnet" "Read"
+#
 context_display_update() {
     local current="$1"
     local model="$2"
@@ -167,7 +196,16 @@ context_display_update() {
 }
 
 # Clear the context display line
-# Call before other output to prevent conflicts
+#
+# Clears any spinner/status line output to prevent conflicts with other output.
+# Call before printing to stdout/stderr after monitoring.
+#
+# Side effects:
+#   - Writes ANSI escape sequence to stderr (if TTY)
+#
+# Examples:
+#   context_display_clear
+#
 context_display_clear() {
     if [[ -t 2 ]]; then
         printf "\r\033[K" >&2
@@ -195,7 +233,7 @@ context_check_overflow() {
 # Usage: context_should_split <issue_id>
 context_should_split() {
     local issue_id="$1"
-    local max_splits="${MAX_AUTO_SPLITS:-3}"
+    local max_splits="${MAX_AUTO_SPLITS:-$DEFAULT_MAX_AUTO_SPLITS}"
 
     # Load issue to get current split count
     issue_load "$issue_id"
@@ -223,7 +261,23 @@ context_handle_overflow() {
 }
 
 # Calculate usage percentage of model limit
-# Usage: context_get_usage_percent <current_tokens> <model>
+#
+# Computes percentage of context used relative to model's maximum.
+# Capped at 100%.
+#
+# Arguments:
+#   $1 - Current token count
+#   $2 - Model name
+#
+# Returns:
+#   0 (success)
+#
+# Outputs:
+#   Percentage as integer (0-100) to stdout
+#
+# Examples:
+#   percent=$(context_get_usage_percent 50000 "sonnet")
+#
 context_get_usage_percent() {
     local current="$1"
     local model="$2"
@@ -236,18 +290,35 @@ context_get_usage_percent() {
         return
     fi
 
-    local percent=$(( current * 100 / limit ))
+    local percent=$(( current * PERCENT_MULTIPLIER / limit ))
 
     # Cap at 100%
-    if [[ "$percent" -gt 100 ]]; then
-        percent=100
+    if [[ "$percent" -gt "$MAX_PERCENT_VALUE" ]]; then
+        percent="$MAX_PERCENT_VALUE"
     fi
 
     echo "$percent"
 }
 
 # Generate context status line for display with progress bar
-# Usage: context_status_line <current_tokens> <model> [tool_name]
+#
+# Builds formatted status line with animated spinner, progress bar,
+# token usage, and optional tool name. Color-coded by usage level.
+#
+# Arguments:
+#   $1 - Current token count
+#   $2 - Model name
+#   $3 - Tool name (optional)
+#
+# Returns:
+#   0 (success)
+#
+# Outputs:
+#   Formatted status line with ANSI colors to stdout
+#
+# Examples:
+#   status=$(context_status_line 50000 "sonnet" "Read")
+#
 context_status_line() {
     local current="$1"
     local model="$2"
@@ -259,8 +330,8 @@ context_status_line() {
     threshold=$(get_context_threshold "$model")
 
     # Generate progress bar (20 characters wide)
-    local bar_width=20
-    local filled=$(( bar_width * percent / 100 ))
+    local bar_width="$CONTEXT_BAR_WIDTH"
+    local filled=$(( bar_width * percent / PERCENT_DIVISOR ))
     local empty=$(( bar_width - filled ))
 
     # Color-code based on usage level (use colors from output.sh if available)
@@ -268,9 +339,9 @@ context_status_line() {
     local reset_color=""
     if [[ -n "${GREEN:-}" ]]; then
         # Colors are available (defined in output.sh)
-        if (( percent >= 75 )); then
+        if (( percent >= CONTEXT_DANGER_THRESHOLD_PCT )); then
             bar_color="$RED"
-        elif (( percent >= 50 )); then
+        elif (( percent >= CONTEXT_WARNING_THRESHOLD_PCT )); then
             bar_color="$YELLOW"
         else
             bar_color="$GREEN"
@@ -286,8 +357,8 @@ context_status_line() {
             progress_bar+="█"
         else
             # Empty portion - check if position is in caution zone (40-60% of bar width)
-            local percent_pos=$(( i * 100 / bar_width ))
-            if (( percent_pos >= 40 && percent_pos < 60 )); then
+            local percent_pos=$(( i * PERCENT_MULTIPLIER / bar_width ))
+            if (( percent_pos >= CONTEXT_CAUTION_START_PCT && percent_pos < CONTEXT_CAUTION_END_PCT )); then
                 progress_bar+="${reset_color}▒"
             else
                 progress_bar+="${reset_color}░"
@@ -303,7 +374,7 @@ context_status_line() {
     # Try nanosecond precision (Linux), fallback to random on unsupported systems
     if ns=$(date +%s%N 2>/dev/null) && [[ "$ns" != *"N"* ]]; then
         # Convert nanoseconds to deciseconds (100ms) and get frame index (0-9)
-        spinner_idx=$(( ns / 100000000 % 10 ))
+        spinner_idx=$(( ns / NS_TO_DECISECONDS_DIVISOR % SPINNER_FRAME_COUNT ))
     else
         # Fallback for systems without nanosecond support (macOS)
         spinner_idx=$(( RANDOM % 10 ))

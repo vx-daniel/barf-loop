@@ -16,7 +16,7 @@ It is automatically created and updated by barf.
 ## Validation
 
 ```bash
-# Run all tests (393 total: 390 pass, 3 skip)
+# Run all tests (390 total: 387 pass, 3 skip)
 bats tests/unit/*.bats tests/integration/*.bats
 
 # Run tests with coverage (requires kcov)

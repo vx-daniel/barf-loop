@@ -65,8 +65,6 @@ title=Test Issue
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 
@@ -97,8 +95,6 @@ title=Issue $i
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Issue $i
@@ -213,8 +209,6 @@ title=Full Lifecycle Test
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Full Lifecycle Test
@@ -298,8 +292,6 @@ title=Issue $id
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Issue $id
@@ -366,8 +358,6 @@ title=Plan Transition Test
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Plan Transition Test
@@ -420,8 +410,6 @@ title=Build Transition Test
 state=PLANNED
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Build Transition Test
@@ -474,8 +462,6 @@ title=In Progress Issue
 state=IN_PROGRESS
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # In Progress Issue
@@ -496,8 +482,6 @@ title=Done Issue
 state=COMPLETED
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Done Issue
@@ -522,8 +506,6 @@ title=Issue $id
 state=$state
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Issue
@@ -552,8 +534,6 @@ title=Test Plan
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Test Plan
@@ -579,8 +559,6 @@ title=Test Plan Naming
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Test Plan Naming
@@ -614,8 +592,6 @@ title=Issue $id
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Issue $id
@@ -634,86 +610,6 @@ EOF
     [[ "$content1" != "$content2" ]]
 }
 
-@test "integration: plan fallback from .claude/plans to project plans" {
-    "$BARF_CMD" init
-
-    cat > issues/001.md <<'EOF'
----
-id=001
-title=Fallback Plan Test
-state=NEW
-parent=
-children=
-created=2026-02-04
-updated=2026-02-04
-split_count=0
----
-# Fallback Plan Test
-EOF
-
-    # Simulate Claude creating plan in .claude/plans/ instead of project plans/
-    mkdir -p "$HOME/.claude/plans"
-
-    cat > "$HOME/.claude/plans/test-plan.md" <<'EOF'
-# Implementation Plan (from .claude/plans)
-
-## Tasks
-- Task A
-- Task B
-EOF
-
-    # Simulate the barf detection logic after Claude runs in plan mode
-    source "$BARF_ROOT/src/lib/errors.sh"
-    source "$BARF_ROOT/src/lib/log.sh"
-    source "$BARF_ROOT/src/lib/config.sh"
-    load_config
-    source "$BARF_ROOT/src/lib/core.sh"
-    source "$BARF_ROOT/src/lib/issue.sh"
-
-    MODE="plan"
-    ISSUE_ID="001"
-    log_file=".logs/iteration_001_0.json"
-    iteration_marker=".logs/iteration_001_0_start.marker"
-    mkdir -p .logs
-
-    # Create iteration start marker (before "Claude runs")
-    touch "$iteration_marker"
-
-    sleep 0.1
-
-    # Create plan (during "Claude execution")
-    touch "$HOME/.claude/plans/test-plan.md"
-
-    sleep 0.1
-
-    # Create log file (after "Claude completes")
-    touch "$log_file"
-
-    # Simulate the fallback check from src/barf (using iteration_marker)
-    if [[ "$MODE" == "plan" ]]; then
-        if [[ ! -f "plans/$ISSUE_ID.md" ]]; then
-            if [[ -d "$HOME/.claude/plans" ]]; then
-                latest_plan=$(ls -t "$HOME/.claude/plans"/*.md 2>/dev/null | head -n 1 || true)
-                if [[ -n "$latest_plan" && -f "$latest_plan" ]]; then
-                    # Compare against iteration start, not log file
-                    if [[ "$latest_plan" -nt "$iteration_marker" ]]; then
-                        mkdir -p "plans"
-                        cp "$latest_plan" "plans/$ISSUE_ID.md"
-                    fi
-                fi
-            fi
-        fi
-    fi
-
-    # Verify plan was copied to project plans/
-    [ -f "plans/001.md" ]
-    content=$(cat plans/001.md)
-    [[ "$content" == *".claude/plans"* ]]
-
-    # Clean up
-    rm -rf "$HOME/.claude/plans/test-plan.md"
-}
-
 # ==================== Configuration ====================
 
 @test "integration: custom ISSUES_DIR works" {
@@ -730,8 +626,6 @@ title=Custom Dir Issue
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Custom Dir Issue
@@ -760,8 +654,6 @@ title=Iteration Limit Test
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Iteration Limit Test
@@ -796,8 +688,6 @@ title=Single Iteration Test
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Single Iteration Test
@@ -827,8 +717,6 @@ title=Crash Recovery Test
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Crash Recovery Test
@@ -845,8 +733,6 @@ title=Another Issue
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Another Issue
@@ -872,8 +758,6 @@ title=Reset Test
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Reset Test
@@ -908,8 +792,6 @@ title=Issue ${i}
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Issue ${i}
@@ -948,8 +830,6 @@ title=Signal Test
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Signal Test

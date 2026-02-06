@@ -7,6 +7,7 @@ setup() {
     setup_test_env
     load_lib "errors"
     load_lib "log"
+    load_lib "constants"
     load_lib "core"
 }
 
@@ -19,6 +20,19 @@ teardown() {
     # We're running in bash 4+, so this should pass
     run check_bash_version
     [ "$status" -eq 0 ]
+}
+
+@test "check_bash_version fails when MIN_BASH_MAJOR_VERSION exceeds current" {
+    # Set min version higher than any current bash to trigger failure
+    run bash -c '
+        source "'"$LIB_DIR"'/errors.sh"
+        source "'"$LIB_DIR"'/log.sh"
+        MIN_BASH_MAJOR_VERSION=99
+        source "'"$LIB_DIR"'/core.sh"
+        check_bash_version
+    '
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"requires bash"* ]]
 }
 
 # require_command
@@ -48,7 +62,7 @@ teardown() {
         skip "jq not installed"
     fi
     # Should not fail if jq is present
-    run bash -c "source '$LIB_DIR/errors.sh'; source '$LIB_DIR/log.sh'; export LOG_FILE='$LOG_FILE'; source '$LIB_DIR/core.sh'; check_dependencies"
+    run bash -c "source '$LIB_DIR/errors.sh'; source '$LIB_DIR/log.sh'; source '$LIB_DIR/constants.sh'; export LOG_FILE='$LOG_FILE'; source '$LIB_DIR/core.sh'; check_dependencies"
     [ "$status" -eq 0 ]
 }
 

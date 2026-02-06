@@ -1,87 +1,121 @@
-[2026-02-05 15:43:29] [INFO] Starting barf in plan mode
-[2026-02-05 15:43:29] [INFO] Using model: sonnet
-[2026-02-05 15:43:29] [INFO] Issue ID: 002
-[2026-02-05 15:43:29] [INFO] Max iterations: 99
-[2026-02-05 15:43:54] [INFO] Starting barf in plan mode
-[2026-02-05 16:04:40] [INFO] Starting barf in status mode
-[2026-02-05 16:04:50] [INFO] Starting barf in status mode
-[2026-02-05 17:51:37] [INFO] Starting barf in plan mode
-[2026-02-05 17:51:37] [INFO] Using model: opus
-[2026-02-05 17:51:37] [INFO] Issue ID: 009
-[2026-02-05 17:51:37] [INFO] Max iterations: 10
-[2026-02-05 18:01:46] [INFO] Starting barf in plan mode
-[2026-02-05 18:01:46] [INFO] Using model: opus
-[2026-02-05 18:01:46] [INFO] Issue ID: 009
-[2026-02-05 18:01:46] [INFO] Max iterations: 5
-[2026-02-05 18:13:30] [INFO] Starting barf in plan mode
-[2026-02-05 18:13:30] [INFO] Using model: opus
-[2026-02-05 18:13:30] [INFO] Issue ID: 009
-[2026-02-05 18:13:30] [INFO] Max iterations: 5
-[2026-02-05 18:17:24] [INFO] Starting barf in plan mode
-[2026-02-05 18:17:24] [INFO] Using model: opus
-[2026-02-05 18:17:24] [INFO] Issue ID: 009
-[2026-02-05 18:17:24] [INFO] Max iterations: 5
-[2026-02-05 18:27:45] [INFO] Starting barf in plan mode
-[2026-02-05 18:27:45] [INFO] Using model: opus
-[2026-02-05 18:27:45] [INFO] Issue ID: 009
-[2026-02-05 18:27:45] [INFO] Max iterations: 5
-[2026-02-05 18:58:07] [INFO] Starting barf in plan mode
-[2026-02-05 18:58:07] [INFO] Using model: sonnet
-[2026-02-05 18:58:07] [INFO] Issue ID: 010
-[2026-02-05 18:58:07] [INFO] Max iterations: 3
-[2026-02-05 19:14:04] [INFO] Starting barf in plan mode
-[2026-02-05 19:14:04] [INFO] Using model: sonnet
-[2026-02-05 19:14:04] [INFO] Issue ID: 011
-[2026-02-05 19:14:04] [INFO] Max iterations: 3
-[2026-02-05 19:20:03] [INFO] Starting barf in plan mode
-[2026-02-05 19:20:03] [INFO] Using model: sonnet
-[2026-02-05 19:20:03] [INFO] Issue ID: 012
-[2026-02-05 19:20:03] [INFO] Max iterations: 3
-[2026-02-05 19:26:42] [INFO] Starting barf in build mode
-[2026-02-05 19:26:42] [INFO] Using model: sonnet
-[2026-02-05 19:26:42] [INFO] Issue ID: 002
-[2026-02-05 19:26:42] [INFO] Max iterations: 3
-[2026-02-05 19:38:02] [INFO] Starting barf in build mode
-[2026-02-05 19:38:02] [INFO] Using model: sonnet
-[2026-02-05 19:38:02] [INFO] Issue ID: 003
-[2026-02-05 19:38:02] [INFO] Max iterations: 3
-[2026-02-05 19:47:06] [INFO] Using model: sonnet
-[2026-02-05 19:47:06] [INFO] Issue ID: 003
-[2026-02-05 19:47:06] [INFO] Max iterations: 3
-[2026-02-05 19:49:26] [INFO] Starting barf in build mode
-[2026-02-05 19:49:32] [INFO] Using model: sonnet
-[2026-02-05 19:49:32] [INFO] Issue ID: 002
-[2026-02-05 19:49:32] [INFO] Max iterations: 0
-[2026-02-05 19:49:37] [INFO] Starting barf in build mode
-[2026-02-05 19:49:37] [INFO] Using model: sonnet
-[2026-02-05 19:49:37] [INFO] Issue ID: 003
-[2026-02-05 19:49:37] [INFO] Max iterations: 0
-[2026-02-05 19:52:11] [INFO] Starting barf in build mode
-[2026-02-05 19:52:11] [INFO] Using model: sonnet
-[2026-02-05 19:52:11] [INFO] Issue ID: 004
-[2026-02-05 19:52:11] [INFO] Max iterations: 3
-[2026-02-05 20:08:12] [INFO] Starting barf in build mode
-[2026-02-05 20:08:12] [INFO] Using model: sonnet
-[2026-02-05 20:08:12] [INFO] Issue ID: 004
-[2026-02-05 20:08:12] [INFO] Max iterations: 3
-[2026-02-05 20:13:03] [INFO] Starting barf in build mode
-[2026-02-05 20:13:03] [INFO] Using model: sonnet
-[2026-02-05 20:13:03] [INFO] Issue ID: 004
-[2026-02-05 20:13:03] [INFO] Max iterations: 0
-[2026-02-05 20:17:44] [INFO] Starting barf in build mode
-[2026-02-05 20:17:44] [INFO] Using model: sonnet
-[2026-02-05 20:17:44] [INFO] Issue ID: 005
-[2026-02-05 20:17:44] [INFO] Max iterations: 0
-[2026-02-05 20:22:44] [INFO] Using model: sonnet
-[2026-02-05 20:22:44] [INFO] Issue ID: 006
-[2026-02-05 20:22:44] [INFO] Max iterations: 0
-[2026-02-05 20:34:01] [INFO] Using model: sonnet
-[2026-02-05 20:34:01] [INFO] Issue ID: 007
-[2026-02-05 20:34:01] [INFO] Max iterations: 0
-[2026-02-05 20:39:19] [INFO] Starting barf in build mode
-[2026-02-05 20:39:19] [INFO] Using model: sonnet
-[2026-02-05 20:39:19] [INFO] Issue ID: 008
-[2026-02-05 20:39:19] [INFO] Max iterations: 0
-[2026-02-05 20:51:06] [INFO] Using model: sonnet
-[2026-02-05 20:51:06] [INFO] Issue ID: 009
-[2026-02-05 20:51:06] [INFO] Max iterations: 0
+[2026-02-06 10:01:08] [INFO] Starting barf in build mode
+[2026-02-06 10:01:08] [INFO] Using model: sonnet
+[2026-02-06 10:01:08] [INFO] Issue ID: 009
+[2026-02-06 10:01:08] [INFO] Max iterations: 0
+[2026-02-06 10:04:31] [DEBUG] Loaded .barfrc
+[2026-02-06 10:04:31] [DEBUG] Config validation passed
+[2026-02-06 10:07:01] [DEBUG] Loaded .barfrc
+[2026-02-06 10:07:01] [DEBUG] Config validation passed
+[2026-02-06 10:09:12] [DEBUG] Loaded .barfrc
+[2026-02-06 10:09:12] [DEBUG] Config validation passed
+[2026-02-06 10:10:09] [DEBUG] Loaded .barfrc
+[2026-02-06 10:10:09] [DEBUG] Config validation passed
+[2026-02-06 10:10:09] [INFO] Starting barf in build mode
+[2026-02-06 10:10:09] [INFO] Using model: sonnet
+[2026-02-06 10:10:09] [INFO] Issue ID: 010
+[2026-02-06 10:10:09] [INFO] Max iterations: 0
+[2026-02-06 10:10:09] [DEBUG] Locked issue 010 (PID: 2784505)
+[2026-02-06 10:15:42] [DEBUG] Loaded .barfrc
+[2026-02-06 10:15:42] [DEBUG] Config validation passed
+[2026-02-06 10:16:03] [DEBUG] Loaded .barfrc
+[2026-02-06 10:16:03] [DEBUG] Config validation passed
+[2026-02-06 10:16:24] [DEBUG] Loaded .barfrc
+[2026-02-06 10:16:24] [DEBUG] Config validation passed
+[2026-02-06 10:19:46] [DEBUG] Loaded .barfrc
+[2026-02-06 10:19:46] [DEBUG] Config validation passed
+[2026-02-06 10:20:07] [DEBUG] Loaded .barfrc
+[2026-02-06 10:20:07] [DEBUG] Config validation passed
+[2026-02-06 10:20:28] [DEBUG] Loaded .barfrc
+[2026-02-06 10:20:28] [DEBUG] Config validation passed
+[2026-02-06 10:23:23] [INFO] Using model: sonnet
+[2026-02-06 10:23:23] [INFO] Issue ID: 011
+[2026-02-06 10:23:23] [INFO] Max iterations: 0
+[2026-02-06 10:23:23] [DEBUG] Locked issue 011 (PID: 2784505)
+[2026-02-06 10:29:12] [DEBUG] Loaded .barfrc
+[2026-02-06 10:29:12] [DEBUG] Config validation passed
+[2026-02-06 10:30:10] [DEBUG] Unlocked issue 011
+[2026-02-06 10:31:25] [DEBUG] Loaded .barfrc
+[2026-02-06 10:31:25] [DEBUG] Config validation passed
+[2026-02-06 10:31:48] [DEBUG] Loaded .barfrc
+[2026-02-06 10:31:48] [DEBUG] Config validation passed
+[2026-02-06 10:32:11] [DEBUG] Loaded .barfrc
+[2026-02-06 10:32:11] [DEBUG] Config validation passed
+[2026-02-06 10:32:34] [DEBUG] Loaded .barfrc
+[2026-02-06 10:32:34] [DEBUG] Config validation passed
+[2026-02-06 11:09:48] [DEBUG] Loaded .barfrc
+[2026-02-06 11:09:48] [DEBUG] Config validation passed
+[2026-02-06 11:10:12] [DEBUG] Loaded .barfrc
+[2026-02-06 11:10:12] [DEBUG] Config validation passed
+[2026-02-06 11:38:16] [DEBUG] Loaded .barfrc
+[2026-02-06 11:38:16] [DEBUG] Config validation passed
+[2026-02-06 11:40:35] [DEBUG] Loaded .barfrc
+[2026-02-06 11:40:35] [DEBUG] Config validation passed
+[2026-02-06 11:40:35] [INFO] Starting barf in plan mode
+[2026-02-06 11:40:35] [INFO] Using model: opus
+[2026-02-06 11:40:35] [INFO] Issue ID: 011
+[2026-02-06 11:40:35] [INFO] Max iterations: 0
+[2026-02-06 11:40:35] [DEBUG] Locked issue 011 (PID: 3094071)
+[2026-02-06 11:42:13] [DEBUG] Loaded .barfrc
+[2026-02-06 11:42:13] [DEBUG] Config validation passed
+[2026-02-06 11:43:56] [DEBUG] Unlocked issue 011
+[2026-02-06 11:46:49] [DEBUG] Loaded .barfrc
+[2026-02-06 11:46:49] [DEBUG] Config validation passed
+[2026-02-06 11:50:48] [DEBUG] Loaded .barfrc
+[2026-02-06 11:50:48] [DEBUG] Config validation passed
+[2026-02-06 11:50:48] [INFO] Starting barf in status mode
+[2026-02-06 11:50:55] [DEBUG] Loaded .barfrc
+[2026-02-06 11:50:55] [DEBUG] Config validation passed
+[2026-02-06 11:52:09] [DEBUG] Loaded .barfrc
+[2026-02-06 11:52:09] [DEBUG] Config validation passed
+[2026-02-06 11:57:46] [DEBUG] Loaded .barfrc
+[2026-02-06 11:57:46] [DEBUG] Config validation passed
+[2026-02-06 11:59:24] [DEBUG] Loaded .barfrc
+[2026-02-06 11:59:24] [DEBUG] Config validation passed
+[2026-02-06 12:00:16] [DEBUG] Loaded .barfrc
+[2026-02-06 12:00:16] [DEBUG] Config validation passed
+[2026-02-06 12:01:59] [DEBUG] Loaded .barfrc
+[2026-02-06 12:01:59] [DEBUG] Config validation passed
+[2026-02-06 12:01:59] [INFO] Starting barf in plan mode
+[2026-02-06 12:01:59] [INFO] Using model: opus
+[2026-02-06 12:01:59] [INFO] Issue ID: 011
+[2026-02-06 12:01:59] [INFO] Max iterations: 0
+[2026-02-06 12:01:59] [DEBUG] Locked issue 011 (PID: 3201348)
+[2026-02-06 12:05:03] [DEBUG] Unlocked issue 011
+[2026-02-06 12:06:15] [DEBUG] Loaded .barfrc
+[2026-02-06 12:06:15] [DEBUG] Config validation passed
+[2026-02-06 12:06:15] [INFO] Starting barf in plan mode
+[2026-02-06 12:06:15] [INFO] Using model: opus
+[2026-02-06 12:06:15] [INFO] Issue ID: 012
+[2026-02-06 12:06:15] [INFO] Max iterations: 0
+[2026-02-06 12:06:15] [DEBUG] Locked issue 012 (PID: 3228518)
+[2026-02-06 12:16:06] [DEBUG] Loaded .barfrc
+[2026-02-06 12:16:06] [DEBUG] Config validation passed
+[2026-02-06 12:19:20] [DEBUG] Loaded .barfrc
+[2026-02-06 12:19:21] [DEBUG] Config validation passed
+[2026-02-06 12:19:21] [INFO] Starting barf in plan mode
+[2026-02-06 12:19:33] [DEBUG] Loaded .barfrc
+[2026-02-06 12:19:33] [DEBUG] Config validation passed
+[2026-02-06 12:19:33] [INFO] Starting barf in build mode
+[2026-02-06 12:19:33] [INFO] Using model: sonnet
+[2026-02-06 12:19:33] [INFO] Issue ID: 011
+[2026-02-06 12:19:33] [INFO] Max iterations: 0
+[2026-02-06 12:19:33] [DEBUG] Locked issue 011 (PID: 3267783)
+[2026-02-06 12:35:25] [DEBUG] Loaded .barfrc
+[2026-02-06 12:35:25] [DEBUG] Config validation passed
+[2026-02-06 12:35:25] [INFO] Starting barf in status mode
+[2026-02-06 12:35:32] [DEBUG] Loaded .barfrc
+[2026-02-06 12:35:32] [DEBUG] Config validation passed
+[2026-02-06 12:38:39] [DEBUG] Loaded .barfrc
+[2026-02-06 12:38:39] [DEBUG] Config validation passed
+[2026-02-06 12:38:39] [INFO] Starting barf in build mode
+[2026-02-06 12:38:39] [INFO] Using model: sonnet
+[2026-02-06 12:38:39] [INFO] Issue ID: 012
+[2026-02-06 12:38:39] [INFO] Max iterations: 0
+[2026-02-06 12:38:39] [DEBUG] Locked issue 012 (PID: 3361656)
+[2026-02-06 12:41:44] [DEBUG] Loaded .barfrc
+[2026-02-06 12:41:44] [DEBUG] Config validation passed
+[2026-02-06 12:42:25] [DEBUG] Loaded .barfrc
+[2026-02-06 12:42:25] [DEBUG] Config validation passed
+[2026-02-06 12:43:06] [DEBUG] Loaded .barfrc
+[2026-02-06 12:43:06] [DEBUG] Config validation passed
+[2026-02-06 12:44:51] [DEBUG] Unlocked issue 012

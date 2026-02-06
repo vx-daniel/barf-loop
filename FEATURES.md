@@ -1,0 +1,3 @@
+- Add the ability to specify the `.barfrc` via cli args. This way we can create a .barfrc.test for testing
+- Remove MAX_ITERATIONS args, iterations are controlled by config only.
+- Remove MODEL_OVERRIDE 

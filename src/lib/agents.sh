@@ -3,6 +3,20 @@
 set -Eeuo pipefail
 
 # Ensure AGENTS.md exists with default content
+#
+# Creates AGENTS.md if missing with default template.
+# AGENTS.md tracks build commands, validation, key files, and patterns.
+#
+# Returns:
+#   0 (success)
+#
+# Side effects:
+#   - Creates AGENTS.md file if it doesn't exist
+#   - Logs creation via log_info and log_debug
+#
+# Examples:
+#   agents_ensure_exists
+#
 agents_ensure_exists() {
     local agents_file="${AGENTS_FILE:-AGENTS.md}"
 

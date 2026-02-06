@@ -13,7 +13,7 @@ readonly EXIT_MISSING_DEPENDENCY=6
 readonly EXIT_LOCK_CONFLICT=7
 
 # Valid modes for CLI
-readonly VALID_MODES="plan build status init"
+readonly VALID_MODES="plan build status init doctor"
 
 # die - Exit with error code and message
 # Usage: die [exit_code] "message"

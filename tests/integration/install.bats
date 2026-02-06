@@ -117,8 +117,6 @@ title=Test
 state=NEW
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Test

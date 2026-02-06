@@ -12,8 +12,6 @@ Issue $BARF_ISSUE_ID has exceeded context limits and must be split.
      state=NEW
      parent=$BARF_ISSUE_ID
      children=
-     created=<today>
-     updated=<today>
      split_count=0
      ---
 

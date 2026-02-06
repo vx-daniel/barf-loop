@@ -29,8 +29,6 @@ title=Test Issue $id
 state=$state
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 
@@ -85,6 +83,85 @@ EOF
     local content
     content=$(issue_get_content "$ISSUES_DIR/001.md")
     [[ "$content" == *"Custom content here"* ]]
+}
+
+# ==================== Cache Tests ====================
+
+@test "issue_parse_frontmatter caches results" {
+    # Enable cache explicitly for this test
+    ISSUE_CACHE_ENABLED=1
+
+    create_test_issue "001"
+
+    # First call - cache miss, should parse file
+    issue_parse_frontmatter "$ISSUES_DIR/001.md"
+    local first_id="$ISSUE_ID"
+    local first_title="$ISSUE_TITLE"
+
+    # Second call - should be cache hit
+    issue_parse_frontmatter "$ISSUES_DIR/001.md"
+    local second_id="$ISSUE_ID"
+    local second_title="$ISSUE_TITLE"
+
+    # Values should match
+    [ "$first_id" = "$second_id" ]
+    [ "$first_id" = "001" ]
+    [ "$first_title" = "$second_title" ]
+    [ "$first_title" = "Test Issue 001" ]
+}
+
+@test "cache invalidated after update" {
+    ISSUE_CACHE_ENABLED=1
+
+    create_test_issue "001" "NEW"
+
+    # Load and cache
+    issue_load "001"
+    [ "$ISSUE_STATE" = "NEW" ]
+
+    # Update (should invalidate cache)
+    issue_set_state "001" "PLANNED"
+
+    # Reload (should get fresh data from file, not stale cache)
+    issue_load "001"
+    [ "$ISSUE_STATE" = "PLANNED" ]
+}
+
+@test "cache respects mtime changes" {
+    ISSUE_CACHE_ENABLED=1
+
+    create_test_issue "001"
+
+    # Load and cache
+    issue_parse_frontmatter "$ISSUES_DIR/001.md"
+    local cached_title="$ISSUE_TITLE"
+    [ "$cached_title" = "Test Issue 001" ]
+
+    # Sleep briefly to ensure mtime changes
+    sleep 1
+
+    # Modify file directly (simulate external edit)
+    sed -i.bak 's/title=.*/title=Modified Title/' "$ISSUES_DIR/001.md"
+    rm -f "$ISSUES_DIR/001.md.bak"
+
+    # Reload (should detect mtime change and re-parse)
+    issue_parse_frontmatter "$ISSUES_DIR/001.md"
+    [ "$ISSUE_TITLE" = "Modified Title" ]
+    [ "$ISSUE_TITLE" != "$cached_title" ]
+}
+
+@test "cache can be disabled" {
+    ISSUE_CACHE_ENABLED=0
+
+    create_test_issue "001"
+
+    # Should still work without cache
+    issue_parse_frontmatter "$ISSUES_DIR/001.md"
+    [ "$ISSUE_ID" = "001" ]
+    [ "$ISSUE_TITLE" = "Test Issue 001" ]
+
+    # Verify cache remains empty
+    # (We can't directly check ISSUE_CACHE size, but the test passes if no errors)
 }
 
 # ==================== Issue Getters ====================
@@ -198,14 +275,6 @@ EOF
     local count
     count=$(issue_get_split_count "005")
     [ "$count" -eq 3 ]
-}
-
-@test "issue_update_metadata updates timestamp" {
-    create_test_issue "001"
-    issue_update_metadata "001" "state" "PLANNED"
-    issue_parse_frontmatter "$ISSUES_DIR/001.md"
-    # Updated should be today's date
-    [[ "$ISSUE_UPDATED" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
 }
 
 # ==================== State Machine ====================
@@ -444,8 +513,6 @@ title=Test Issue
 state=COMPLETE
 parent=
 children=
-created=2026-02-04
-updated=2026-02-04
 split_count=0
 ---
 # Test
