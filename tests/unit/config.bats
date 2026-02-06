@@ -186,3 +186,34 @@ BUILD_MODEL="sonnet"
     # Default 200000, 50% = 100000
     [ "$result" -eq 100000 ]
 }
+
+# Direct tests for get_model_context_limit
+@test "get_model_context_limit returns 200000 for opus" {
+    source "$LIB_DIR/config.sh"
+    result=$(get_model_context_limit "opus")
+    [ "$result" -eq 200000 ]
+}
+
+@test "get_model_context_limit returns 200000 for sonnet" {
+    source "$LIB_DIR/config.sh"
+    result=$(get_model_context_limit "sonnet")
+    [ "$result" -eq 200000 ]
+}
+
+@test "get_model_context_limit returns 200000 for haiku" {
+    source "$LIB_DIR/config.sh"
+    result=$(get_model_context_limit "haiku")
+    [ "$result" -eq 200000 ]
+}
+
+@test "get_model_context_limit returns 1000000 for sonnet-1m" {
+    source "$LIB_DIR/config.sh"
+    result=$(get_model_context_limit "sonnet-1m")
+    [ "$result" -eq 1000000 ]
+}
+
+@test "get_model_context_limit returns default 200000 for unknown model" {
+    source "$LIB_DIR/config.sh"
+    result=$(get_model_context_limit "unknown-model")
+    [ "$result" -eq 200000 ]
+}

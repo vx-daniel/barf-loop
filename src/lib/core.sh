@@ -60,6 +60,12 @@ validate_issue_id() {
         return 1
     }
 
+    # Check max length (prevent DoS via extremely long IDs)
+    if [[ ${#id} -gt 50 ]]; then
+        echo "Issue ID too long (max 50 characters): ${#id} chars" >&2
+        return 1
+    fi
+
     # Must match pattern: digits, optionally followed by -digits
     # This prevents injection attacks and path traversal
     if [[ ! "$id" =~ ^[0-9]+(-[0-9]+)?$ ]]; then
@@ -69,6 +75,41 @@ validate_issue_id() {
     fi
 
     return 0
+}
+
+# Validate command variable for security (whitelist + metacharacter rejection)
+# Usage: validate_test_command "$TEST_COMMAND" || die ...
+# Returns: 0 if safe, 1 if unsafe
+validate_test_command() {
+    local cmd="$1"
+    local var_name="${2:-TEST_COMMAND}"  # For error messages
+
+    # Empty command is valid (feature disabled)
+    [[ -z "$cmd" ]] && return 0
+
+    # LAYER 1: Reject shell metacharacters that enable injection
+    # Covers: chaining (;&&||), subshells ($`), pipes (|), braces ({})
+    if [[ "$cmd" =~ [\;\&\|\`\$\(\)\{\}\<\>] ]]; then
+        echo "$var_name contains unsafe shell metacharacters: $cmd" >&2
+        return 1
+    fi
+
+    # Extract first word (the actual command)
+    local cmd_name
+    cmd_name="${cmd%% *}"
+
+    # LAYER 2: Whitelist check for command name
+    case "$cmd_name" in
+        # Test runners
+        bats|npm|npx|pytest|make|cargo|go|yarn|pnpm|mvn|gradle|jest|mocha|vitest)
+            return 0
+            ;;
+        *)
+            echo "$var_name uses non-whitelisted command: $cmd_name" >&2
+            echo "Allowed: bats, npm, npx, pytest, make, cargo, go, yarn, pnpm, mvn, gradle, jest, mocha, vitest" >&2
+            return 1
+            ;;
+    esac
 }
 
 # Get full path to issue file

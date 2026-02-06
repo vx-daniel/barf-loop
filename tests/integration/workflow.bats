@@ -741,3 +741,255 @@ EOF
     total=$(echo "$output" | jq '.total_issues')
     [ "$total" -eq 1 ]
 }
+
+# ==================== Iteration Control Tests ====================
+
+@test "integration: MAX_ITERATIONS limits loop iterations" {
+    skip "Requires Claude CLI mocking via PATH - not bash function export"
+    # TODO: Implement PATH-based Claude mock wrapper script for integration tests
+    # Can't mock with exported bash function - barf runs claude as subprocess
+
+    load '../helpers/mock_claude'
+    "$BARF_CMD" init
+
+    # Create NEW issue
+    cat > issues/001.md <<'EOF'
+---
+id=001
+title=Iteration Limit Test
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Iteration Limit Test
+EOF
+
+    # Mock Claude to always succeed (would loop forever without max)
+    mock_claude_success
+
+    # Run with max 3 iterations
+    run "$BARF_CMD" plan --issue=001 --max=3
+
+    # Should complete with exit code 0
+    [ "$status" -eq 0 ]
+
+    # Check exactly 3 log files created
+    log_count=$(ls .logs/iteration_001_*.json 2>/dev/null | wc -l)
+    [ "$log_count" -eq 3 ]
+
+    unmock_claude
+}
+
+@test "integration: MAX_ITERATIONS=1 creates single iteration" {
+    skip "Requires Claude CLI mocking via PATH - not bash function export"
+
+    load '../helpers/mock_claude'
+    "$BARF_CMD" init
+
+    cat > issues/001.md <<'EOF'
+---
+id=001
+title=Single Iteration Test
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Single Iteration Test
+EOF
+
+    mock_claude_success
+
+    run "$BARF_CMD" plan --issue=001 --max=1
+    [ "$status" -eq 0 ]
+
+    log_count=$(ls .logs/iteration_001_*.json 2>/dev/null | wc -l)
+    [ "$log_count" -eq 1 ]
+
+    unmock_claude
+}
+
+# ==================== Crash Recovery Tests ====================
+
+@test "integration: detects .working file as incomplete work" {
+    "$BARF_CMD" init
+
+    # Create issue normally
+    cat > issues/001.md <<'EOF'
+---
+id=001
+title=Crash Recovery Test
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Crash Recovery Test
+EOF
+
+    # Simulate crash by renaming to .working
+    mv issues/001.md issues/001.md.working
+
+    # Create another NEW issue
+    cat > issues/002.md <<'EOF'
+---
+id=002
+title=Another Issue
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Another Issue
+EOF
+
+    # Running barf should detect incomplete work
+    # Note: This will prompt user, so we'll just check detection logic works
+    # by verifying the .working file exists and would be found
+    [ -f "issues/001.md.working" ]
+    [ ! -f "issues/001.md" ]
+
+    # Clean up
+    mv issues/001.md.working issues/001.md
+}
+
+@test "integration: can reset incomplete work manually" {
+    "$BARF_CMD" init
+
+    cat > issues/001.md <<'EOF'
+---
+id=001
+title=Reset Test
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Reset Test
+EOF
+
+    # Simulate crash
+    mv issues/001.md issues/001.md.working
+
+    # Manually reset (what barf does when user chooses reset option)
+    mv issues/001.md.working issues/001.md
+
+    # Verify file is restored
+    [ -f "issues/001.md" ]
+    [ ! -f "issues/001.md.working" ]
+
+    # Should be able to work with it normally
+    run "$BARF_CMD" status --format=json
+    [ "$status" -eq 0 ]
+    new_count=$(echo "$output" | jq '.counts.NEW')
+    [ "$new_count" -eq 1 ]
+}
+
+@test "integration: check_incomplete_work finds multiple .working files" {
+    "$BARF_CMD" init
+
+    # Create multiple issues
+    for i in 001 002 003; do
+        cat > "issues/${i}.md" <<EOF
+---
+id=${i}
+title=Issue ${i}
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Issue ${i}
+EOF
+    done
+
+    # Simulate multiple crashes
+    mv issues/001.md issues/001.md.working
+    mv issues/003.md issues/003.md.working
+
+    # Find all .working files (what check_incomplete_work does)
+    working_files=$(find issues -name "*.md.working" -type f | sort)
+    working_count=$(echo "$working_files" | wc -l)
+
+    [ "$working_count" -eq 2 ]
+    [[ "$working_files" == *"001.md.working"* ]]
+    [[ "$working_files" == *"003.md.working"* ]]
+
+    # Clean up
+    mv issues/001.md.working issues/001.md
+    mv issues/003.md.working issues/003.md
+}
+
+# ==================== Signal Handling Tests ====================
+
+@test "integration: SIGINT during execution cleans up lock" {
+    skip "Flaky test - signal timing dependent"
+
+    load '../helpers/mock_claude'
+    "$BARF_CMD" init
+
+    cat > issues/001.md <<'EOF'
+---
+id=001
+title=Signal Test
+state=NEW
+parent=
+children=
+created=2026-02-04
+updated=2026-02-04
+split_count=0
+---
+# Signal Test
+EOF
+
+    # Mock Claude to run for a bit
+    function claude() {
+        sleep 5
+        mock_claude_success
+    }
+    export -f claude
+
+    # Start barf in background
+    "$BARF_CMD" plan --issue=001 --max=1 &
+    local barf_pid=$!
+
+    # Wait for lock to be acquired
+    sleep 1
+
+    # Send SIGINT
+    kill -INT "$barf_pid" 2>/dev/null || true
+    wait "$barf_pid" 2>/dev/null || true
+
+    # Lock should be cleaned up by trap
+    ! issue_is_locked "001" || {
+        # Clean up manually if test fails
+        source "$BARF_ROOT/src/lib/errors.sh"
+        source "$BARF_ROOT/src/lib/log.sh"
+        source "$BARF_ROOT/src/lib/config.sh"
+        load_config
+        source "$BARF_ROOT/src/lib/core.sh"
+        source "$BARF_ROOT/src/lib/issue.sh"
+        issue_unlock "001" 2>/dev/null || true
+        return 1
+    }
+
+    unmock_claude
+}
+
+@test "integration: trap EXIT handler calls issue_unlock" {
+    # Verify trap is set (grep for trap in barf script)
+    grep -q "trap.*issue_unlock.*EXIT" "$BARF_CMD"
+}

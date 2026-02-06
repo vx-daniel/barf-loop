@@ -52,12 +52,3 @@ EOF
     log_debug "Created $agents_file with default template"
 }
 
-# Update a section in AGENTS.md
-agents_update_section() {
-    local section="$1"
-    local content="$2"
-    local agents_file="${AGENTS_FILE:-AGENTS.md}"
-
-    # TODO: Implement section update logic
-    log_debug "Would update section '$section' in $agents_file"
-}

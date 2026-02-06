@@ -26,6 +26,7 @@ set_defaults() {
     # Modes
     DEFAULT_MODE="${DEFAULT_MODE:-plan}"
     MAX_ITERATIONS="${MAX_ITERATIONS:-0}"
+    CLAUDE_TIMEOUT="${CLAUDE_TIMEOUT:-3600}"  # 1 hour default
 
     # Validation commands
     TEST_COMMAND="${TEST_COMMAND:-}"
@@ -65,11 +66,22 @@ validate_config() {
         die "$EXIT_GENERAL_ERROR" "MAX_ITERATIONS must be numeric (got: $MAX_ITERATIONS)"
     fi
 
+    # CLAUDE_TIMEOUT must be numeric
+    if [[ ! "$CLAUDE_TIMEOUT" =~ ^[0-9]+$ ]]; then
+        die "$EXIT_GENERAL_ERROR" "CLAUDE_TIMEOUT must be numeric (got: $CLAUDE_TIMEOUT)"
+    fi
+
     # PUSH_STRATEGY must be valid
     case "$PUSH_STRATEGY" in
         iteration|on_complete|manual) ;;
         *) die "$EXIT_GENERAL_ERROR" "PUSH_STRATEGY must be iteration|on_complete|manual (got: $PUSH_STRATEGY)" ;;
     esac
+
+    # Command security validation
+    if [[ -n "${TEST_COMMAND:-}" ]]; then
+        validate_test_command "$TEST_COMMAND" "TEST_COMMAND" || \
+            die "$EXIT_INVALID_USAGE" "Security: Unsafe TEST_COMMAND rejected"
+    fi
 
     # Directory paths should not have trailing slashes
     if [[ "$ISSUES_DIR" == */ ]]; then

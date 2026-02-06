@@ -16,13 +16,26 @@ It is automatically created and updated by barf.
 ## Validation
 
 ```bash
-# Run all unit tests (241 tests across 11 test suites)
+# Run all tests (393 total: 390 pass, 3 skip)
+bats tests/unit/*.bats tests/integration/*.bats
+
+# Run tests with coverage (requires kcov)
+./scripts/coverage.sh            # 70% threshold, generates coverage/merged/index.html
+
+# Run unit tests only (330+ tests)
 bats tests/unit/*.bats
 
+# Run integration tests only
+bats tests/integration/*.bats
+
 # Run specific test suite
-bats tests/unit/dashboard.bats  # Dashboard tests (26 tests)
-bats tests/unit/issue.bats      # Issue management (41 tests)
-bats tests/unit/context.bats    # Context management (21 tests)
+bats tests/unit/cli.bats         # CLI argument parsing
+bats tests/unit/config.bats      # Config validation (26 tests)
+bats tests/unit/context.bats     # Context overflow handling
+bats tests/unit/issue.bats       # Issue state machine
+bats tests/unit/security.bats    # Security validation
+bats tests/integration/timeout.bats   # Timeout handling
+bats tests/integration/workflow.bats  # End-to-end workflows
 ```
 
 ## Key Files
@@ -57,6 +70,14 @@ barf build --batch=3 --max=2
   - Preserves full conversation context until absolutely necessary
   - Critical for long debugging sessions with context overflow handling
   - Exported in `src/barf:177` (run_claude_iteration function)
+
+### Timeout Protection
+
+- **Execution timeout:** Default 1 hour (configurable via CLAUDE_TIMEOUT in .barfrc)
+  - Prevents indefinite hangs from network issues or API problems
+  - Implemented with GNU timeout command (graceful fallback if unavailable)
+  - Set CLAUDE_TIMEOUT=0 to disable (not recommended for production)
+  - Exit code 124 detected and converted to user-friendly error message
 
 <!-- Discovered coding patterns and conventions -->
 

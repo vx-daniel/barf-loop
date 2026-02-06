@@ -132,6 +132,12 @@ check_incomplete_work() {
         local id
         id=$(basename "$f" .md.working)
 
+        # Auto-clean stale locks (process no longer running)
+        if issue_lock_is_stale "$id"; then
+            issue_lock_clean "$id"
+            continue  # Skip prompting, lock was stale
+        fi
+
         warn "Found incomplete work: issue $id"
         echo "  1) Continue where left off"
         echo "  2) Reset (discard lock)"
@@ -171,6 +177,15 @@ run_claude_iteration() {
         return 0
     fi
 
+    # Check if timeout command available
+    local has_timeout=1
+    if ! command -v timeout &>/dev/null; then
+        warn "timeout command not available"
+        warn "Install: brew install coreutils (macOS)"
+        warn "Running without timeout protection"
+        has_timeout=0
+    fi
+
     # Run Claude with prompt substitution
     spinner "Running Claude ($model)"
     local start_time=$SECONDS
@@ -188,22 +203,64 @@ run_claude_iteration() {
     local monitor_exit=0
     {
         substitute_prompt_vars "$prompt_file" | {
-            claude -p \
-                --permission-mode acceptEdits \
-                --output-format stream-json \
-                --model "$model" \
-                --verbose 2>&1 &
+            # Wrap with timeout if available
+            if [[ $has_timeout -eq 1 && $CLAUDE_TIMEOUT -gt 0 ]]; then
+                timeout --kill-after=30 "$CLAUDE_TIMEOUT" \
+                    claude -p \
+                        --permission-mode acceptEdits \
+                        --output-format stream-json \
+                        --model "$model" \
+                        --verbose 2>&1 &
+            else
+                # No timeout protection
+                claude -p \
+                    --permission-mode acceptEdits \
+                    --output-format stream-json \
+                    --model "$model" \
+                    --verbose 2>&1 &
+            fi
+
             local claude_pid=$!
             echo "$claude_pid" > "$claude_pid_file"
             wait "$claude_pid"
+            local exit_code=$?
+
+            # Detect timeout (exit code 124)
+            if [[ $exit_code -eq 124 ]]; then
+                return 124
+            fi
+
+            return $exit_code
         } | context_monitor_stream "$model" "$claude_pid_file" > "$log_file"
     } || monitor_exit=$?
 
     local duration=$((SECONDS - start_time))
     context_display_clear
 
-    # Return codes: 0=success, 1=overflow, 2=error
-    if [[ $monitor_exit -eq 1 ]]; then
+    # Return codes: 0=success, 1=overflow, 2=error, 124=timeout
+    if [[ $monitor_exit -eq 124 ]]; then
+        # Timeout detected
+        local timeout_min=$((CLAUDE_TIMEOUT / 60))
+        spinner_fail "Timed out after ${timeout_min}m"
+
+        error "Claude execution timed out after ${CLAUDE_TIMEOUT} seconds (${timeout_min} minutes)
+
+This might indicate:
+  - Network connectivity issues
+  - Claude API problems
+  - Issue complexity requiring more time
+  - Hanging subprocess
+
+Suggestions:
+  1. Check network connection
+  2. Retry the operation
+  3. Increase timeout in .barfrc:
+       CLAUDE_TIMEOUT=7200  # 2 hours
+  4. Break issue into smaller parts (split)
+
+For more help: barf --help"
+        return 2  # Error (will trigger EXIT_GENERAL_ERROR)
+    elif [[ $monitor_exit -eq 1 ]]; then
         spinner_done "$duration"
         return 1  # Overflow detected during execution
     elif [[ $monitor_exit -eq 0 ]]; then
@@ -213,6 +270,172 @@ run_claude_iteration() {
         spinner_fail "Claude exited with error"
         return 2  # Other error
     fi
+}
+
+# Handle context overflow - decide split or escalate
+# Args: $1=issue_id, $2=log_file, $3=current_model, $4=overflow_type ("during"|"after")
+# Returns: "split:$model" or "escalate:$model" via stdout
+# Exit: 0=continue, 1=break loop
+loop_handle_overflow() {
+    local issue_id="$1"
+    local log_file="$2"
+    local current_model="$3"
+    local overflow_type="$4"
+
+    # Parse usage
+    local context_usage
+    context_usage=$(context_parse_usage "$log_file")
+
+    if [[ "$overflow_type" == "during" ]]; then
+        info "Context threshold exceeded during iteration - triggering split"
+        info "Partial context: $context_usage tokens"
+    else
+        info "Final $(context_status_line "$context_usage" "$current_model")"
+        warn "Context threshold exceeded!"
+    fi
+
+    # Decide split or escalate
+    local action
+    action=$(context_handle_overflow "$issue_id")
+
+    if [[ "$action" == "split" ]]; then
+        info "Triggering issue split (split #$(issue_get_split_count "$issue_id"))"
+        echo "split:${SPLIT_MODEL:-sonnet}"
+
+        # For mid-iteration overflow, signal to run split iteration
+        if [[ "$overflow_type" == "during" ]]; then
+            return 1  # Signal to run split iteration
+        fi
+        return 0
+    else
+        info "Max splits reached - escalating to extended context model"
+        echo "escalate:${EXTENDED_CONTEXT_MODEL:-opus}"
+        return 0
+    fi
+}
+
+# Run split iteration after mid-iteration overflow
+# Args: $1=issue_id, $2=iteration
+# Returns: 0 always (caller should break after)
+loop_run_split_iteration() {
+    local issue_id="$1"
+    local iteration="$2"
+
+    local prompt_file="$PROMPTS_DIR/PROMPT_split.md"
+    local model="${SPLIT_MODEL:-sonnet}"
+    local log_file=".logs/iteration_${issue_id}_${iteration}_split.json"
+
+    info ""
+    info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    info "🔀 Running split iteration"
+    info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    info ""
+
+    BARF_MODE="split"
+    run_claude_iteration "$model" "$prompt_file" "$log_file"
+
+    info ""
+    info "Split iteration completed - exiting"
+    return 0
+}
+
+# Check if plan mode completed (plan file exists)
+# Args: $1=issue_id, $2=iteration_marker
+# Returns: 0 if plan completed (caller should break), 1 otherwise
+loop_check_plan_completion() {
+    local issue_id="$1"
+    local iteration_marker="$2"
+
+    # Only applies to plan mode
+    [[ "$MODE" != "plan" ]] && return 1
+
+    local plan_dir="${PLAN_DIR:-plans}"
+    # Strip trailing slash to prevent double-slash in paths
+    plan_dir="${plan_dir%/}"
+    local plan_file="$plan_dir/$issue_id.md"
+
+    # Check project plans directory first
+    if [[ -f "$plan_file" ]]; then
+        info "Plan file created at $plan_file - marking issue as PLANNED"
+        issue_set_state "$issue_id" "PLANNED"
+        return 0
+    fi
+
+    # Fallback: Check .claude/plans/ and copy most recent plan
+    if [[ -d "$HOME/.claude/plans" ]]; then
+        local latest_plan
+        latest_plan=$(ls -t "$HOME/.claude/plans"/*.md 2>/dev/null | head -1)
+
+        if [[ -n "$latest_plan" && -f "$latest_plan" ]]; then
+            # Check if plan is newer than iteration start
+            # Compare against iteration_marker instead of log_file
+            if [[ "$latest_plan" -nt "$iteration_marker" ]]; then
+                info "Found plan in .claude/plans/ - copying to $plan_file"
+                mkdir -p "$plan_dir"
+                cp "$latest_plan" "$plan_file"
+                issue_set_state "$issue_id" "PLANNED"
+                return 0
+            fi
+        fi
+    fi
+
+    return 1
+}
+
+# Check if loop should continue
+# Args: $1=iteration
+# Returns: 0 to continue, 1 to break
+loop_should_continue() {
+    local iteration="$1"
+
+    # Check iteration limit
+    if [[ $MAX_ITERATIONS -gt 0 && $iteration -ge $MAX_ITERATIONS ]]; then
+        info "Reached max iterations ($MAX_ITERATIONS)"
+        return 1
+    fi
+
+    # Load and check completion state
+    issue_load "$ISSUE_ID"
+    if [[ "$ISSUE_STATE" == "COMPLETED" ]]; then
+        info "Issue already completed"
+        return 1
+    fi
+
+    return 0
+}
+
+# Handle state transition at start of iteration
+# Args: $1=iteration
+# Side effect: Updates issue state if needed
+loop_handle_state_transition() {
+    local iteration="$1"
+
+    # Only transition at start of first iteration in build mode
+    if [[ $iteration -eq 0 && "$MODE" == "build" ]]; then
+        if [[ "$ISSUE_STATE" == "NEW" || "$ISSUE_STATE" == "PLANNED" ]]; then
+            info "Starting work - marking issue as IN_PROGRESS"
+            issue_set_state "$ISSUE_ID" "IN_PROGRESS"
+        fi
+    fi
+}
+
+# Run validation tests if configured
+# Args: $1=iteration
+# Returns: 0 always (test failure logged but does not stop loop)
+loop_run_validation() {
+    local iteration="$1"
+
+    [[ -z "${TEST_COMMAND:-}" ]] && return 0
+
+    spinner "Running tests"
+    if bash -c "$TEST_COMMAND" > ".logs/test_${iteration}.log" 2>&1; then
+        spinner_done
+    else
+        spinner_fail "Tests failed"
+        log_warn "Tests failed - Claude will retry"
+    fi
+
+    return 0
 }
 
 # Run the main loop
@@ -241,32 +464,15 @@ run_loop() {
         single_iteration=true
     fi
 
-    while true; do
-        # Check iteration limit
-        if [[ $MAX_ITERATIONS -gt 0 && $iteration -ge $MAX_ITERATIONS ]]; then
-            info "Reached max iterations ($MAX_ITERATIONS)"
-            break
-        fi
-
+    while loop_should_continue "$iteration"; do
         # Load current issue state
         issue_load "$ISSUE_ID"
-
-        # Check if already complete
-        if [[ "$ISSUE_STATE" == "COMPLETED" ]]; then
-            info "Issue already completed"
-            break
-        fi
 
         # Show iteration header (after loading issue to have title)
         iteration_header "$iteration" "$ISSUE_ID" "$MODE" "$model" "$ISSUE_TITLE"
 
         # Transition state at start of first iteration
-        if [[ $iteration -eq 0 && "$MODE" == "build" ]]; then
-            if [[ "$ISSUE_STATE" == "NEW" || "$ISSUE_STATE" == "PLANNED" ]]; then
-                info "Starting work - marking issue as IN_PROGRESS"
-                issue_set_state "$ISSUE_ID" "IN_PROGRESS"
-            fi
-        fi
+        loop_handle_state_transition "$iteration"
 
         # Set variables for prompt substitution
         BARF_ISSUE_ID="$ISSUE_ID"
@@ -285,41 +491,17 @@ run_loop() {
 
         if [[ $claude_result -eq 1 ]]; then
             # Overflow detected during execution (interrupted)
-            info "Context threshold exceeded during iteration - triggering split"
+            local overflow_result
+            overflow_result=$(loop_handle_overflow "$ISSUE_ID" "$log_file" "$model" "during")
+            local overflow_exit=$?
 
-            # Parse partial usage from incomplete log
-            context_usage=$(context_parse_usage "$log_file")
-            info "Partial context: $context_usage tokens"
-
-            # Decide split or escalate
-            local action
-            action=$(context_handle_overflow "$ISSUE_ID")
-
-            if [[ "$action" == "split" ]]; then
-                info "Running split iteration (split #$(issue_get_split_count "$ISSUE_ID"))"
-
-                # Switch to split prompt for immediate split iteration
-                prompt_file="$PROMPTS_DIR/PROMPT_split.md"
-                model="${SPLIT_MODEL:-sonnet}"
-
-                # Run split iteration with separate log file
-                log_file=".logs/iteration_${ISSUE_ID}_${iteration}_split.json"
-                info ""
-                info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-                info "🔀 Running split iteration"
-                info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-                info ""
-
-                BARF_MODE="split"
-                run_claude_iteration "$model" "$prompt_file" "$log_file"
-
-                # After split, exit workflow
-                info ""
-                info "Split iteration completed - exiting"
+            if [[ $overflow_exit -eq 1 ]]; then
+                # Run split iteration and exit
+                loop_run_split_iteration "$ISSUE_ID" "$iteration"
                 break
             else
-                info "Max splits reached - escalating to extended context model"
-                model="${EXTENDED_CONTEXT_MODEL:-opus}"
+                # Escalate to larger model
+                model="${overflow_result#escalate:}"
                 # Continue with next iteration using larger model
             fi
 
@@ -328,64 +510,34 @@ run_loop() {
             break
 
         else
-            # Normal completion - parse final usage
+            # Normal completion - check post-iteration overflow
             local context_usage
             context_usage=$(context_parse_usage "$log_file")
-            info "Final $(context_status_line "$context_usage" "$model")"
 
-            # Check for post-iteration overflow
             if ! context_check_overflow "$context_usage" "$model"; then
-                warn "Context threshold exceeded!"
-                local action
-                action=$(context_handle_overflow "$ISSUE_ID")
+                # Overflow detected after iteration
+                local overflow_result
+                overflow_result=$(loop_handle_overflow "$ISSUE_ID" "$log_file" "$model" "after")
 
-                if [[ "$action" == "split" ]]; then
-                    info "Triggering issue split (split #$(issue_get_split_count "$ISSUE_ID"))"
+                if [[ "$overflow_result" == split:* ]]; then
                     # Switch to split prompt for next iteration
                     prompt_file="$PROMPTS_DIR/PROMPT_split.md"
-                    model="${SPLIT_MODEL:-sonnet}"
+                    model="${overflow_result#split:}"
                 else
-                    info "Max splits reached - escalating to extended context model"
-                    model="${EXTENDED_CONTEXT_MODEL:-opus}"
+                    # Escalate to larger model
+                    model="${overflow_result#escalate:}"
                 fi
+            else
+                # No overflow - show final status
+                info "Final $(context_status_line "$context_usage" "$model")"
             fi
         fi
 
         iteration=$((iteration + 1))
 
         # Check if plan mode completed (plan file exists)
-        # IMPORTANT: Do this BEFORE single_iteration break so it actually runs!
-        if [[ "$MODE" == "plan" ]]; then
-            local plan_dir="${PLAN_DIR:-plans}"
-            # Strip trailing slash to prevent double-slash in paths
-            plan_dir="${plan_dir%/}"
-            local plan_file="$plan_dir/$ISSUE_ID.md"
-
-            # Check project plans directory first
-            if [[ -f "$plan_file" ]]; then
-                info "Plan file created at $plan_file - marking issue as PLANNED"
-                issue_set_state "$ISSUE_ID" "PLANNED"
-                break
-            fi
-
-            # Fallback: Check .claude/plans/ and copy most recent plan
-            if [[ -d "$HOME/.claude/plans" ]]; then
-                local latest_plan
-                latest_plan=$(ls -t "$HOME/.claude/plans"/*.md 2>/dev/null | head -1)
-
-                if [[ -n "$latest_plan" && -f "$latest_plan" ]]; then
-                    # Check if plan is newer than iteration start (not iteration end!)
-                    # Compare against iteration_marker instead of log_file
-                    # because log_file is written AFTER Claude completes
-                    if [[ "$latest_plan" -nt "$iteration_marker" ]]; then
-                        info "Found plan in .claude/plans/ - copying to $plan_file"
-                        mkdir -p "$plan_dir"
-                        cp "$latest_plan" "$plan_file"
-                        issue_set_state "$ISSUE_ID" "PLANNED"
-                        break
-                    fi
-                fi
-            fi
+        if loop_check_plan_completion "$ISSUE_ID" "$iteration_marker"; then
+            break
         fi
 
         # Exit after first iteration in single-iteration mode (plan mode)
@@ -401,15 +553,7 @@ run_loop() {
         fi
 
         # Run validation if configured
-        if [[ -n "${TEST_COMMAND:-}" ]]; then
-            spinner "Running tests"
-            if eval "$TEST_COMMAND" > ".logs/test_${iteration}.log" 2>&1; then
-                spinner_done
-            else
-                spinner_fail "Tests failed"
-                log_warn "Tests failed - Claude will retry"
-            fi
-        fi
+        loop_run_validation "$iteration"
     done
 
     # Unlock issue

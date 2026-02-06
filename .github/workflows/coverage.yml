@@ -1,0 +1,63 @@
+name: Coverage
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+
+    steps:
+    - uses: actions/checkout@v4
+
+    - name: Install dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y bats kcov bc
+
+    - name: Run tests with coverage
+      run: ./scripts/coverage.sh
+      env:
+        COVERAGE_THRESHOLD: 70
+
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v4
+      with:
+        files: ./coverage/merged/cobertura.xml
+        fail_ci_if_error: false
+      env:
+        CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+
+    - name: Archive coverage report
+      uses: actions/upload-artifact@v4
+      with:
+        name: coverage-report
+        path: coverage/merged/
+
+    - name: Comment PR with coverage
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require('fs');
+          const coverageFile = './coverage/merged/coverage.json';
+
+          if (!fs.existsSync(coverageFile)) {
+            console.log('Coverage file not found');
+            return;
+          }
+
+          const coverage = JSON.parse(fs.readFileSync(coverageFile, 'utf8'));
+          const percent = coverage.percent_covered || 0;
+
+          const body = `## Coverage Report\n\nLine Coverage: **${percent}%**\n\nView full report in artifacts.`;
+
+          await github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: body
+          });

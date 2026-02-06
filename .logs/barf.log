@@ -41,3 +41,47 @@
 [2026-02-05 19:26:42] [INFO] Using model: sonnet
 [2026-02-05 19:26:42] [INFO] Issue ID: 002
 [2026-02-05 19:26:42] [INFO] Max iterations: 3
+[2026-02-05 19:38:02] [INFO] Starting barf in build mode
+[2026-02-05 19:38:02] [INFO] Using model: sonnet
+[2026-02-05 19:38:02] [INFO] Issue ID: 003
+[2026-02-05 19:38:02] [INFO] Max iterations: 3
+[2026-02-05 19:47:06] [INFO] Using model: sonnet
+[2026-02-05 19:47:06] [INFO] Issue ID: 003
+[2026-02-05 19:47:06] [INFO] Max iterations: 3
+[2026-02-05 19:49:26] [INFO] Starting barf in build mode
+[2026-02-05 19:49:32] [INFO] Using model: sonnet
+[2026-02-05 19:49:32] [INFO] Issue ID: 002
+[2026-02-05 19:49:32] [INFO] Max iterations: 0
+[2026-02-05 19:49:37] [INFO] Starting barf in build mode
+[2026-02-05 19:49:37] [INFO] Using model: sonnet
+[2026-02-05 19:49:37] [INFO] Issue ID: 003
+[2026-02-05 19:49:37] [INFO] Max iterations: 0
+[2026-02-05 19:52:11] [INFO] Starting barf in build mode
+[2026-02-05 19:52:11] [INFO] Using model: sonnet
+[2026-02-05 19:52:11] [INFO] Issue ID: 004
+[2026-02-05 19:52:11] [INFO] Max iterations: 3
+[2026-02-05 20:08:12] [INFO] Starting barf in build mode
+[2026-02-05 20:08:12] [INFO] Using model: sonnet
+[2026-02-05 20:08:12] [INFO] Issue ID: 004
+[2026-02-05 20:08:12] [INFO] Max iterations: 3
+[2026-02-05 20:13:03] [INFO] Starting barf in build mode
+[2026-02-05 20:13:03] [INFO] Using model: sonnet
+[2026-02-05 20:13:03] [INFO] Issue ID: 004
+[2026-02-05 20:13:03] [INFO] Max iterations: 0
+[2026-02-05 20:17:44] [INFO] Starting barf in build mode
+[2026-02-05 20:17:44] [INFO] Using model: sonnet
+[2026-02-05 20:17:44] [INFO] Issue ID: 005
+[2026-02-05 20:17:44] [INFO] Max iterations: 0
+[2026-02-05 20:22:44] [INFO] Using model: sonnet
+[2026-02-05 20:22:44] [INFO] Issue ID: 006
+[2026-02-05 20:22:44] [INFO] Max iterations: 0
+[2026-02-05 20:34:01] [INFO] Using model: sonnet
+[2026-02-05 20:34:01] [INFO] Issue ID: 007
+[2026-02-05 20:34:01] [INFO] Max iterations: 0
+[2026-02-05 20:39:19] [INFO] Starting barf in build mode
+[2026-02-05 20:39:19] [INFO] Using model: sonnet
+[2026-02-05 20:39:19] [INFO] Issue ID: 008
+[2026-02-05 20:39:19] [INFO] Max iterations: 0
+[2026-02-05 20:51:06] [INFO] Using model: sonnet
+[2026-02-05 20:51:06] [INFO] Issue ID: 009
+[2026-02-05 20:51:06] [INFO] Max iterations: 0

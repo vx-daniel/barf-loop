@@ -282,19 +282,53 @@ All issues may be COMPLETED or STUCK."
 
 # ==================== File Locking ====================
 
-# Lock issue for exclusive access
+# Lock issue for exclusive access using atomic mkdir
 issue_lock() {
     local id="$1"
     local issues_dir="${ISSUES_DIR:-issues}"
     local path="${issues_dir}/${id}.md"
     local working_path="${path}.working"
+    # Place locks in same directory as issues for consistency
+    local lock_dir="${issues_dir%/issues}/.locks"
+    [[ "$lock_dir" == "/.locks" || "$lock_dir" == ".locks" ]] && lock_dir=".locks"
 
-    if [[ -f "$working_path" ]]; then
-        die "$EXIT_GENERAL_ERROR" "Issue $id is already locked (found $working_path)"
+    # Ensure lock directory exists
+    mkdir -p "$lock_dir"
+
+    # Atomic lock acquisition - mkdir fails if directory exists
+    if ! mkdir "$lock_dir/$id" 2>/dev/null; then
+        # Check if lock has PID info for better error message
+        local lock_info=""
+        if [[ -f "$lock_dir/$id/pid" ]]; then
+            local lock_pid
+            lock_pid=$(cat "$lock_dir/$id/pid" 2>/dev/null || echo "unknown")
+            local lock_time=""
+            if [[ -f "$lock_dir/$id/timestamp" ]]; then
+                lock_time=$(cat "$lock_dir/$id/timestamp" 2>/dev/null || echo "unknown")
+            fi
+            lock_info=" (PID: $lock_pid, locked: $lock_time)"
+        fi
+
+        die "$EXIT_LOCK_CONFLICT" "Issue $id is already locked by another process$lock_info
+
+If you're sure no other barf process is running:
+  rm -rf $lock_dir/$id
+  barf [plan|build] --issue=$id"
     fi
 
-    mv "$path" "$working_path"
-    log_debug "Locked issue $id"
+    # Store metadata for debugging/recovery
+    echo "$$" > "$lock_dir/$id/pid"
+    date -Iseconds > "$lock_dir/$id/timestamp" 2>/dev/null || date '+%Y-%m-%dT%H:%M:%S' > "$lock_dir/$id/timestamp"
+
+    # Move file (still needed for backwards compat with get_issue_path)
+    if [[ -f "$path" ]]; then
+        mv "$path" "$working_path"
+        log_debug "Locked issue $id (PID: $$)"
+    else
+        # Clean up lock if file doesn't exist
+        rm -rf "$lock_dir/$id"
+        die "$EXIT_ISSUE_NOT_FOUND" "Issue $id not found at $path"
+    fi
 }
 
 # Unlock issue
@@ -303,11 +337,17 @@ issue_unlock() {
     local issues_dir="${ISSUES_DIR:-issues}"
     local path="${issues_dir}/${id}.md"
     local working_path="${path}.working"
+    # Place locks in same directory as issues for consistency
+    local lock_dir="${issues_dir%/issues}/.locks"
+    [[ "$lock_dir" == "/.locks" || "$lock_dir" == ".locks" ]] && lock_dir=".locks"
 
     if [[ -f "$working_path" ]]; then
         mv "$working_path" "$path"
         log_debug "Unlocked issue $id"
     fi
+
+    # Remove lock directory (both old and new format)
+    rm -rf "$lock_dir/$id" 2>/dev/null || true
 }
 
 # Check if issue is locked
@@ -315,7 +355,66 @@ issue_is_locked() {
     local id="$1"
     local issues_dir="${ISSUES_DIR:-issues}"
     local path="${issues_dir}/${id}.md"
-    [[ -f "${path}.working" ]]
+    # Place locks in same directory as issues for consistency
+    local lock_dir="${issues_dir%/issues}/.locks"
+    [[ "$lock_dir" == "/.locks" || "$lock_dir" == ".locks" ]] && lock_dir=".locks"
+
+    # Check new lock directory first, then fallback to .working file
+    [[ -d "$lock_dir/$id" ]] || [[ -f "${path}.working" ]]
+}
+
+# Check if lock is stale (process no longer running)
+issue_lock_is_stale() {
+    local id="$1"
+    local issues_dir="${ISSUES_DIR:-issues}"
+    # Place locks in same directory as issues for consistency
+    local lock_dir="${issues_dir%/issues}/.locks"
+    [[ "$lock_dir" == "/.locks" || "$lock_dir" == ".locks" ]] && lock_dir=".locks"
+
+    # No lock directory means not locked
+    if [[ ! -d "$lock_dir/$id" ]]; then
+        return 1  # Not stale (not locked)
+    fi
+
+    # Read PID from lock
+    if [[ -f "$lock_dir/$id/pid" ]]; then
+        local pid
+        pid=$(cat "$lock_dir/$id/pid" 2>/dev/null)
+
+        # Check if process still running
+        if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
+            log_warn "Lock for issue $id is stale (PID $pid not running)"
+            return 0  # Stale
+        fi
+    fi
+
+    return 1  # Not stale
+}
+
+# Clean up stale lock
+issue_lock_clean() {
+    local id="$1"
+    local issues_dir="${ISSUES_DIR:-issues}"
+    # Place locks in same directory as issues for consistency
+    local lock_dir="${issues_dir%/issues}/.locks"
+    [[ "$lock_dir" == "/.locks" || "$lock_dir" == ".locks" ]] && lock_dir=".locks"
+
+    if issue_lock_is_stale "$id"; then
+        local pid
+        pid=$(cat "$lock_dir/$id/pid" 2>/dev/null || echo "unknown")
+        warn "Cleaning up stale lock for issue $id (PID: $pid)"
+        rm -rf "$lock_dir/$id"
+
+        # Restore file if .working exists
+        if [[ -f "${issues_dir}/${id}.md.working" ]]; then
+            mv "${issues_dir}/${id}.md.working" "${issues_dir}/${id}.md"
+            info "Restored issue file from .working"
+        fi
+
+        return 0  # Cleaned
+    fi
+
+    return 1  # Not stale, didn't clean
 }
 
 # ==================== Completion Check ====================

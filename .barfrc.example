@@ -20,6 +20,11 @@ LOG_FILE=".logs/barf.log"
 DEFAULT_MODE="build"
 MAX_ITERATIONS=0  # 0=unlimited
 
+# ==================== Execution ====================
+# Claude execution timeout (seconds). 0 = no timeout
+# Common values: 1800 (30min), 3600 (1hr), 7200 (2hr)
+CLAUDE_TIMEOUT=3600
+
 # ==================== Models ====================
 # Model for planning (complex reasoning)
 PLAN_MODEL="opus"

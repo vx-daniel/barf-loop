@@ -1,2 +1,51 @@
-MAX_ITERATIONS=3
-PLAN_MODEL=sonnet
+# barf configuration file
+# Copy to .barfrc and customize for your project
+
+# ==================== Context Management ====================
+# Trigger split at this percentage of model's context limit
+CONTEXT_USAGE_PERCENT=75
+
+# Max auto-split attempts before escalating to extended context model
+MAX_AUTO_SPLITS=3
+
+# ==================== Paths ====================
+# NOTE: Do not use trailing slashes in directory paths
+ISSUES_DIR="issues"
+PLAN_DIR="plans"
+PROGRESS_FILE="PROGRESS.md"
+AGENTS_FILE="AGENTS.md"
+LOG_FILE=".logs/barf.log"
+
+# ==================== Modes ====================
+DEFAULT_MODE="build"
+MAX_ITERATIONS=0  # 0=unlimited
+
+# ==================== Models ====================
+# Model for planning (complex reasoning)
+PLAN_MODEL="opus"
+
+# Model for building (speed)
+BUILD_MODEL="sonnet"
+
+# Model for splitting issues
+SPLIT_MODEL="sonnet"
+
+# Fallback when splits exhausted (extended context)
+EXTENDED_CONTEXT_MODEL="opus"
+
+# ==================== Validation (Backpressure) ====================
+# Uncomment and customize for your project
+# TEST_COMMAND="npm test"
+# LINT_COMMAND="npm run lint"
+# TYPE_CHECK_COMMAND="tsc --noEmit"
+
+# ==================== Git ====================
+# When to push: "iteration", "on_complete", or "manual"
+PUSH_STRATEGY="iteration"
+
+# ==================== Logging ====================
+# Log level: DEBUG, INFO, WARN, ERROR
+LOG_LEVEL="INFO"
+
+# ==================== Plugins ====================
+PLUGIN_DIR="plugins"

@@ -10,6 +10,7 @@ readonly EXIT_ISSUE_NOT_FOUND=3
 readonly EXIT_TESTS_FAILED=4
 readonly EXIT_CONTEXT_OVERFLOW=5
 readonly EXIT_MISSING_DEPENDENCY=6
+readonly EXIT_LOCK_CONFLICT=7
 
 # Valid modes for CLI
 readonly VALID_MODES="plan build status init"

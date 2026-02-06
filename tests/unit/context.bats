@@ -310,3 +310,96 @@ EOF
     run context_display_clear
     [ "$status" -eq 0 ]
 }
+
+# ==================== Real-Time Overflow Interrupt Tests ====================
+
+@test "context_monitor_stream sends SIGTERM on overflow" {
+    # Create a mock long-running process to simulate Claude
+    bash -c 'sleep 30' &
+    local mock_pid=$!
+
+    # Create PID file
+    local pid_file
+    pid_file=$(mktemp)
+    echo "$mock_pid" > "$pid_file"
+
+    # Create stream that triggers overflow (190k > 180k threshold for sonnet)
+    local test_stream
+    test_stream=$(cat <<'EOF'
+{"type":"message_start","message":{"id":"msg_test","model":"claude-sonnet-4","usage":{"input_tokens":50000,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Testing"}}
+{"parent_tool_use_id":null,"type":"message_start","message":{"usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":190000}}}
+{"type":"message_stop"}
+EOF
+)
+
+    # Monitor stream (should detect overflow and kill process)
+    # Note: context_monitor_stream returns 1 on overflow, which is expected here
+    echo "$test_stream" | context_monitor_stream "sonnet" "$pid_file" >/dev/null || true
+
+    # Give it a moment to send signal
+    sleep 0.2
+
+    # Verify process was terminated
+    if kill -0 "$mock_pid" 2>/dev/null; then
+        # Still running - clean up and fail
+        kill -9 "$mock_pid" 2>/dev/null || true
+        rm -f "$pid_file"
+        return 1
+    fi
+
+    # Success - process was terminated
+    rm -f "$pid_file"
+    wait "$mock_pid" 2>/dev/null || true
+}
+
+@test "context_monitor_stream does not interrupt below threshold" {
+    # Create mock process
+    bash -c 'sleep 2' &
+    local mock_pid=$!
+
+    local pid_file
+    pid_file=$(mktemp)
+    echo "$mock_pid" > "$pid_file"
+
+    # Stream with tokens below threshold (50k < 180k)
+    local test_stream
+    test_stream=$(cat <<'EOF'
+{"type":"message_start","message":{"id":"msg_test","model":"claude-sonnet-4","usage":{"input_tokens":20000,"cache_creation_input_tokens":0,"cache_read_input_tokens":0}}}
+{"parent_tool_use_id":null,"type":"message_start","message":{"usage":{"cache_creation_input_tokens":0,"cache_read_input_tokens":50000}}}
+{"type":"message_stop"}
+EOF
+)
+
+    # Monitor stream (should NOT interrupt)
+    echo "$test_stream" | context_monitor_stream "sonnet" "$pid_file" >/dev/null &
+    local monitor_pid=$!
+
+    sleep 0.5
+
+    # Verify process is still running
+    if ! kill -0 "$mock_pid" 2>/dev/null; then
+        # Process died - test failed
+        kill -9 "$monitor_pid" 2>/dev/null || true
+        rm -f "$pid_file"
+        wait "$mock_pid" 2>/dev/null || true
+        return 1
+    fi
+
+    # Clean up
+    kill -TERM "$mock_pid" 2>/dev/null || true
+    kill -TERM "$monitor_pid" 2>/dev/null || true
+    rm -f "$pid_file"
+    wait "$mock_pid" 2>/dev/null || true
+    wait "$monitor_pid" 2>/dev/null || true
+}
+
+@test "context_monitor_stream works without PID file" {
+    # Should not crash when PID file not provided
+    local test_stream='{"type":"message_start","message":{"usage":{"input_tokens":1000}}}'
+
+    # Pipe input to prevent hanging on stdin
+    echo "$test_stream" | context_monitor_stream "sonnet" "" >/dev/null
+
+    [ "$?" -eq 0 ]
+}
