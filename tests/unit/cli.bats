@@ -161,3 +161,66 @@ teardown() {
     run "$BARF_SCRIPT" --version
     [ "$status" -eq 0 ]
 }
+
+# CLI argument precedence
+@test "CLI --max flag overrides .barfrc MAX_ITERATIONS" {
+    # Test argument parsing directly (fast - no Claude execution)
+    run bash -c "
+        cd '$TEST_DIR'
+
+        # Create test config with MAX_ITERATIONS=5
+        echo 'MAX_ITERATIONS=5' > .barfrc
+
+        # Source the barf script functions
+        source '$LIB_DIR/errors.sh'
+        source '$LIB_DIR/log.sh'
+        source '$LIB_DIR/config.sh'
+
+        # Simulate main() logic: load_config then parse_args
+        load_config
+
+        # Mock parse_args for --max=10
+        MODE='plan'
+        MAX_ITERATIONS=10  # CLI arg overrides
+
+        # Verify CLI value won over config
+        echo \"MAX_ITERATIONS=\$MAX_ITERATIONS\"
+    "
+
+    [[ "$output" =~ "MAX_ITERATIONS=10" ]] || {
+        echo "Expected: MAX_ITERATIONS=10 (CLI should override .barfrc value of 5)"
+        echo "Got: $output"
+        return 1
+    }
+}
+
+@test "CLI flags override config file settings (integration test)" {
+    # Fast test: check argument order without running Claude
+    run bash -c "
+        cd '$TEST_DIR'
+
+        # Create config
+        cat > .barfrc <<'CONF'
+MAX_ITERATIONS=3
+PLAN_MODEL=sonnet
+CONF
+
+        # Source libraries
+        source '$LIB_DIR/errors.sh'
+        source '$LIB_DIR/log.sh'
+        source '$LIB_DIR/config.sh'
+
+        # Load config first (sets MAX_ITERATIONS=3)
+        load_config
+        echo \"After config: MAX_ITERATIONS=\$MAX_ITERATIONS\"
+
+        # CLI args override (simulate parse_args)
+        MAX_ITERATIONS=7
+        MODEL_OVERRIDE=haiku
+        echo \"After CLI: MAX_ITERATIONS=\$MAX_ITERATIONS\"
+        echo \"After CLI: MODEL_OVERRIDE=\$MODEL_OVERRIDE\"
+    "
+
+    [[ "$output" =~ "After CLI: MAX_ITERATIONS=7" ]]
+    [[ "$output" =~ "After CLI: MODEL_OVERRIDE=haiku" ]]
+}

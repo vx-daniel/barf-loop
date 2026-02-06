@@ -673,20 +673,30 @@ EOF
     MODE="plan"
     ISSUE_ID="001"
     log_file=".logs/iteration_001_0.json"
+    iteration_marker=".logs/iteration_001_0_start.marker"
     mkdir -p .logs
-    touch "$log_file"
 
-    # Wait a moment to ensure plan is newer than log_file
+    # Create iteration start marker (before "Claude runs")
+    touch "$iteration_marker"
+
     sleep 0.1
+
+    # Create plan (during "Claude execution")
     touch "$HOME/.claude/plans/test-plan.md"
 
-    # Simulate the fallback check from src/barf
+    sleep 0.1
+
+    # Create log file (after "Claude completes")
+    touch "$log_file"
+
+    # Simulate the fallback check from src/barf (using iteration_marker)
     if [[ "$MODE" == "plan" ]]; then
         if [[ ! -f "plans/$ISSUE_ID.md" ]]; then
             if [[ -d "$HOME/.claude/plans" ]]; then
-                latest_plan=$(ls -t "$HOME/.claude/plans"/*.md 2>/dev/null | head -1)
+                latest_plan=$(ls -t "$HOME/.claude/plans"/*.md 2>/dev/null | head -n 1 || true)
                 if [[ -n "$latest_plan" && -f "$latest_plan" ]]; then
-                    if [[ "$latest_plan" -nt "$log_file" ]]; then
+                    # Compare against iteration start, not log file
+                    if [[ "$latest_plan" -nt "$iteration_marker" ]]; then
                         mkdir -p "plans"
                         cp "$latest_plan" "plans/$ISSUE_ID.md"
                     fi

@@ -38,6 +38,7 @@ source "$LIB_DIR/context.sh"
 MODE=""
 ISSUE_ID=""
 MAX_ITERATIONS=0
+BATCH_COUNT=0
 MODEL_OVERRIDE=""
 OUTPUT_FORMAT="markdown"
 
@@ -79,6 +80,10 @@ parse_args() {
                 ;;
             --max=*)
                 MAX_ITERATIONS="${1#*=}"
+                shift
+                ;;
+            --batch=*)
+                BATCH_COUNT="${1#*=}"
                 shift
                 ;;
             --model=*)
@@ -230,6 +235,12 @@ run_loop() {
 
     local iteration=0
 
+    # Plan mode runs single iteration only
+    local single_iteration=false
+    if [[ "$MODE" == "plan" ]]; then
+        single_iteration=true
+    fi
+
     while true; do
         # Check iteration limit
         if [[ $MAX_ITERATIONS -gt 0 && $iteration -ge $MAX_ITERATIONS ]]; then
@@ -264,6 +275,11 @@ run_loop() {
 
         # Run Claude iteration
         local log_file=".logs/iteration_${ISSUE_ID}_${iteration}.json"
+        local iteration_marker=".logs/iteration_${ISSUE_ID}_${iteration}_start.marker"
+
+        # Create iteration start marker for timestamp comparisons
+        touch "$iteration_marker"
+
         local claude_result=0
         run_claude_iteration "$model" "$prompt_file" "$log_file" || claude_result=$?
 
@@ -337,13 +353,8 @@ run_loop() {
 
         iteration=$((iteration + 1))
 
-        # Reload issue state to check if Claude marked it complete
-        issue_load "$ISSUE_ID"
-        if [[ "$ISSUE_STATE" == "COMPLETED" ]]; then
-            break
-        fi
-
         # Check if plan mode completed (plan file exists)
+        # IMPORTANT: Do this BEFORE single_iteration break so it actually runs!
         if [[ "$MODE" == "plan" ]]; then
             local plan_dir="${PLAN_DIR:-plans}"
             # Strip trailing slash to prevent double-slash in paths
@@ -363,8 +374,10 @@ run_loop() {
                 latest_plan=$(ls -t "$HOME/.claude/plans"/*.md 2>/dev/null | head -1)
 
                 if [[ -n "$latest_plan" && -f "$latest_plan" ]]; then
-                    # Check if plan is newer than iteration start
-                    if [[ "$latest_plan" -nt "$log_file" ]]; then
+                    # Check if plan is newer than iteration start (not iteration end!)
+                    # Compare against iteration_marker instead of log_file
+                    # because log_file is written AFTER Claude completes
+                    if [[ "$latest_plan" -nt "$iteration_marker" ]]; then
                         info "Found plan in .claude/plans/ - copying to $plan_file"
                         mkdir -p "$plan_dir"
                         cp "$latest_plan" "$plan_file"
@@ -373,6 +386,18 @@ run_loop() {
                     fi
                 fi
             fi
+        fi
+
+        # Exit after first iteration in single-iteration mode (plan mode)
+        if $single_iteration; then
+            info "Plan mode completed single iteration"
+            break
+        fi
+
+        # Reload issue state to check if Claude marked it complete
+        issue_load "$ISSUE_ID"
+        if [[ "$ISSUE_STATE" == "COMPLETED" ]]; then
+            break
         fi
 
         # Run validation if configured
@@ -474,6 +499,36 @@ Expected locations:
 
 # Main entry point
 main() {
+    # Load config first (sets defaults, loads .barfrc)
+    # Skip config for commands that don't need it: init, help, version
+    # Also check if second arg is help (e.g., "build --help")
+    case "${1:-}" in
+        init|-h|--help|-v|--version|"")
+            # These commands don't require config
+            ;;
+        *)
+            # Check if second arg is help/version
+            case "${2:-}" in
+                -h|--help|-v|--version)
+                    # Mode-specific help doesn't need config
+                    ;;
+                *)
+                    # Validate mode before loading config
+                    # (so invalid modes error appropriately, not "config not found")
+                    if ! echo "$VALID_MODES" | grep -qw "${1:-}"; then
+                        # Invalid mode - let parse_args handle the error
+                        # Don't load config yet
+                        :
+                    else
+                        # Valid mode - load config first
+                        load_config
+                    fi
+                    ;;
+            esac
+            ;;
+    esac
+
+    # Parse CLI args (overrides config settings)
     parse_args "$@"
 
     # Handle init mode (no config required)
@@ -481,9 +536,6 @@ main() {
         init_project
         exit "$EXIT_SUCCESS"
     fi
-
-    # Load and validate config (fail fast)
-    load_config
 
     log_info "Starting barf in $MODE mode"
 
@@ -509,36 +561,88 @@ main() {
     # Check for incomplete work (crash recovery)
     check_incomplete_work
 
-    # Auto-select issue if not provided
-    if [[ -z "$ISSUE_ID" ]]; then
-        ISSUE_ID=$(auto_select_issue "$MODE")
-        info "Auto-selected issue: $ISSUE_ID"
+    # Determine if batch mode (--batch set, no specific --issue)
+    local batch_mode=false
+    local issues_processed=0
+
+    if [[ -z "$ISSUE_ID" && $BATCH_COUNT -gt 0 ]]; then
+        batch_mode=true
+        info "Batch mode: processing up to $BATCH_COUNT issues"
     fi
 
-    # Validate issue ID
-    validate_issue_id "$ISSUE_ID" || exit "$EXIT_INVALID_USAGE"
+    # Outer loop for batch processing
+    while true; do
+        # Auto-select issue if not provided
+        if [[ -z "$ISSUE_ID" ]]; then
+            # Try to auto-select next issue
+            if ! ISSUE_ID=$(auto_select_issue "$MODE" 2>/dev/null); then
+                if $batch_mode && [[ $issues_processed -gt 0 ]]; then
+                    info "No more issues to process"
+                    break
+                else
+                    error_issue_not_found "auto"
+                    exit "$EXIT_ISSUE_NOT_FOUND"
+                fi
+            fi
+            info "Auto-selected issue: $ISSUE_ID"
+        fi
 
-    local issue_path
-    issue_path=$(get_issue_path "$ISSUE_ID")
-    if [[ ! -f "$issue_path" && ! -f "${issue_path}.working" ]]; then
-        error_issue_not_found "$ISSUE_ID"
-        exit "$EXIT_ISSUE_NOT_FOUND"
-    fi
+        # Validate issue ID
+        validate_issue_id "$ISSUE_ID" || exit "$EXIT_INVALID_USAGE"
 
-    # Determine model
-    local model
-    if [[ -n "$MODEL_OVERRIDE" ]]; then
-        model="$MODEL_OVERRIDE"
-    else
-        model=$(get_model_for_mode "$MODE")
-    fi
+        local issue_path
+        issue_path=$(get_issue_path "$ISSUE_ID")
+        if [[ ! -f "$issue_path" && ! -f "${issue_path}.working" ]]; then
+            error_issue_not_found "$ISSUE_ID"
+            exit "$EXIT_ISSUE_NOT_FOUND"
+        fi
 
-    log_info "Using model: $model"
-    log_info "Issue ID: $ISSUE_ID"
-    log_info "Max iterations: ${MAX_ITERATIONS:-unlimited}"
+        # Determine model
+        local model
+        if [[ -n "$MODEL_OVERRIDE" ]]; then
+            model="$MODEL_OVERRIDE"
+        else
+            model=$(get_model_for_mode "$MODE")
+        fi
 
-    # Run the main loop
-    run_loop "$model"
+        log_info "Using model: $model"
+        log_info "Issue ID: $ISSUE_ID"
+        log_info "Max iterations: ${MAX_ITERATIONS:-unlimited}"
+
+        # Run the main loop for this issue
+        run_loop "$model"
+
+        issues_processed=$((issues_processed + 1))
+
+        # Exit conditions for batch mode
+        if ! $batch_mode; then
+            # Single-issue mode: exit after one issue
+            break
+        fi
+
+        if [[ $issues_processed -ge $BATCH_COUNT ]]; then
+            info "Processed $issues_processed issues (batch limit: $BATCH_COUNT)"
+            break
+        fi
+
+        # Check if issue was successfully processed
+        issue_load "$ISSUE_ID"
+        if [[ "$MODE" == "plan" && "$ISSUE_STATE" != "PLANNED" ]]; then
+            warn "Issue $ISSUE_ID not marked as PLANNED - stopping batch"
+            break
+        fi
+
+        # Reset ISSUE_ID for next auto-selection
+        ISSUE_ID=""
+
+        info ""
+        info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        info "Continuing to next issue..."
+        info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        info ""
+    done
+
+    info "Batch processing complete: $issues_processed issue(s) processed"
 
     exit "$EXIT_SUCCESS"
 }

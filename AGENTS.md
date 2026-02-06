@@ -27,11 +27,27 @@ bats tests/unit/context.bats    # Context management (21 tests)
 
 ## Key Files
 
-- `src/barf` - Main CLI entry point (GNU-style args: --issue=, --max=, --format=)
+- `src/barf` - Main CLI entry point (GNU-style args: --issue=, --max=, --batch=, --format=)
 - `src/lib/dashboard.sh` - Progress dashboard (markdown/text/json formats)
 - `src/lib/issue.sh` - Issue state machine (NEW→PLANNED→IN_PROGRESS→COMPLETED)
 - `issues/*.md` - Issue files with KEY=VALUE frontmatter
 - `PROGRESS.md` - Auto-generated dashboard (updated by `barf status`)
+
+## Usage Examples
+
+```bash
+# Plan single issue
+barf plan
+
+# Plan next 10 NEW issues in batch
+barf plan --batch=10
+
+# Build specific issue with retry limit
+barf build --issue=008 --max=5
+
+# Batch build with iteration limit
+barf build --batch=3 --max=2
+```
 
 ## Patterns
 

@@ -44,7 +44,8 @@ ${BOLD}MODES:${RESET}
 
 ${BOLD}OPTIONS:${RESET}
     --issue=ID     Specific issue ID (default: auto-select)
-    --max=N        Max iterations (default: unlimited)
+    --max=N        Max iterations per issue (default: unlimited for build, 1 for plan)
+    --batch=N      Process N issues sequentially (default: single issue)
     --model=MODEL  Override model (opus, sonnet, haiku, sonnet-1m)
     -h, --help     Show this help
     -v, --version  Show version
@@ -52,7 +53,8 @@ ${BOLD}OPTIONS:${RESET}
 ${BOLD}EXAMPLES:${RESET}
     barf build                    # Auto-select and build next issue
     barf build --issue=001        # Build specific issue
-    barf plan --max=5             # Plan with iteration limit
+    barf plan --batch=10          # Plan next 10 NEW issues
+    barf build --issue=001 --max=5  # Build with iteration limit
     barf status                   # Show progress dashboard
 
 ${BOLD}EXIT CODES:${RESET}

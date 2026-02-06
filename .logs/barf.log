@@ -1,25 +1,43 @@
-[2026-02-04 12:25:44] [INFO] Starting barf in build mode
-[2026-02-04 12:25:44] [INFO] Creating AGENTS.md
-[2026-02-04 12:25:44] [INFO] Using model: sonnet
-[2026-02-04 12:25:44] [INFO] Issue ID: 001
-[2026-02-04 12:25:44] [INFO] Max iterations: 0
-[2026-02-04 12:26:11] [INFO] Starting barf in build mode
-[2026-02-04 12:26:11] [INFO] Using model: sonnet
-[2026-02-04 12:26:11] [INFO] Issue ID: 001
-[2026-02-04 12:26:11] [INFO] Max iterations: 0
-[2026-02-04 12:43:11] [INFO] Starting barf in status mode
-[2026-02-04 12:47:09] [INFO] Starting barf in status mode
-[2026-02-04 12:47:36] [INFO] Starting barf in status mode
-[2026-02-04 12:49:37] [INFO] Starting barf in status mode
-[2026-02-04 13:05:40] [INFO] Starting barf in status mode
-[2026-02-04 13:07:05] [INFO] Starting barf in build mode
-[2026-02-04 13:07:05] [INFO] Using model: sonnet
-[2026-02-04 13:07:05] [INFO] Issue ID: 001
-[2026-02-04 13:07:05] [INFO] Max iterations: 1
-[2026-02-04 13:08:11] [INFO] Starting barf in status mode
-[2026-02-04 13:08:24] [INFO] Starting barf in status mode
-[2026-02-04 13:08:25] [INFO] Starting barf in status mode
-[2026-02-04 13:08:43] [INFO] Starting barf in status mode
-[2026-02-04 13:09:12] [INFO] Starting barf in status mode
-[2026-02-04 13:09:12] [INFO] Starting barf in status mode
-[2026-02-04 13:09:12] [INFO] Starting barf in status mode
+[2026-02-05 15:43:29] [INFO] Starting barf in plan mode
+[2026-02-05 15:43:29] [INFO] Using model: sonnet
+[2026-02-05 15:43:29] [INFO] Issue ID: 002
+[2026-02-05 15:43:29] [INFO] Max iterations: 99
+[2026-02-05 15:43:54] [INFO] Starting barf in plan mode
+[2026-02-05 16:04:40] [INFO] Starting barf in status mode
+[2026-02-05 16:04:50] [INFO] Starting barf in status mode
+[2026-02-05 17:51:37] [INFO] Starting barf in plan mode
+[2026-02-05 17:51:37] [INFO] Using model: opus
+[2026-02-05 17:51:37] [INFO] Issue ID: 009
+[2026-02-05 17:51:37] [INFO] Max iterations: 10
+[2026-02-05 18:01:46] [INFO] Starting barf in plan mode
+[2026-02-05 18:01:46] [INFO] Using model: opus
+[2026-02-05 18:01:46] [INFO] Issue ID: 009
+[2026-02-05 18:01:46] [INFO] Max iterations: 5
+[2026-02-05 18:13:30] [INFO] Starting barf in plan mode
+[2026-02-05 18:13:30] [INFO] Using model: opus
+[2026-02-05 18:13:30] [INFO] Issue ID: 009
+[2026-02-05 18:13:30] [INFO] Max iterations: 5
+[2026-02-05 18:17:24] [INFO] Starting barf in plan mode
+[2026-02-05 18:17:24] [INFO] Using model: opus
+[2026-02-05 18:17:24] [INFO] Issue ID: 009
+[2026-02-05 18:17:24] [INFO] Max iterations: 5
+[2026-02-05 18:27:45] [INFO] Starting barf in plan mode
+[2026-02-05 18:27:45] [INFO] Using model: opus
+[2026-02-05 18:27:45] [INFO] Issue ID: 009
+[2026-02-05 18:27:45] [INFO] Max iterations: 5
+[2026-02-05 18:58:07] [INFO] Starting barf in plan mode
+[2026-02-05 18:58:07] [INFO] Using model: sonnet
+[2026-02-05 18:58:07] [INFO] Issue ID: 010
+[2026-02-05 18:58:07] [INFO] Max iterations: 3
+[2026-02-05 19:14:04] [INFO] Starting barf in plan mode
+[2026-02-05 19:14:04] [INFO] Using model: sonnet
+[2026-02-05 19:14:04] [INFO] Issue ID: 011
+[2026-02-05 19:14:04] [INFO] Max iterations: 3
+[2026-02-05 19:20:03] [INFO] Starting barf in plan mode
+[2026-02-05 19:20:03] [INFO] Using model: sonnet
+[2026-02-05 19:20:03] [INFO] Issue ID: 012
+[2026-02-05 19:20:03] [INFO] Max iterations: 3
+[2026-02-05 19:26:42] [INFO] Starting barf in build mode
+[2026-02-05 19:26:42] [INFO] Using model: sonnet
+[2026-02-05 19:26:42] [INFO] Issue ID: 002
+[2026-02-05 19:26:42] [INFO] Max iterations: 3
