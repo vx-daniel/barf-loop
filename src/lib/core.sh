@@ -23,10 +23,7 @@ set -Eeuo pipefail
 #
 check_bash_version() {
     if ((BASH_VERSINFO[0] < MIN_BASH_MAJOR_VERSION)); then
-        echo "Error: barf requires bash 4.0+" >&2
-        echo "Current: $BASH_VERSION" >&2
-        echo "Install: brew install bash (macOS)" >&2
-        exit "${EXIT_MISSING_DEPENDENCY:-6}"
+        die "$EXIT_MISSING_DEPENDENCY" "Bash 4.0+ required (current: $BASH_VERSION)"
     fi
 }
 
@@ -55,7 +52,7 @@ require_command() {
 
     if ! command -v "$cmd" &>/dev/null; then
         error_missing_dependency "$cmd"
-        exit "${EXIT_MISSING_DEPENDENCY:-6}"
+        die "$EXIT_MISSING_DEPENDENCY" "Required command not found: $cmd"
     fi
 }
 
