@@ -92,6 +92,7 @@ parse_args() {
     # Validate mode
     if ! echo "$VALID_MODES" | grep -qw "$MODE"; then
         error_invalid_mode "$MODE"
+        EXIT_REASON="Invalid mode: $MODE"
         exit "$EXIT_INVALID_USAGE"
     fi
 
@@ -295,6 +296,7 @@ Suggestions:
   4. Break issue into smaller parts (split)
 
 For more help: barf --help"
+        EXIT_REASON="Claude timed out after ${timeout_min}m on issue ${ISSUE_ID:-unknown}"
         return 2  # Error (will trigger EXIT_GENERAL_ERROR)
     elif [[ $monitor_exit -eq 1 ]]; then
         spinner_done "$duration"
@@ -825,8 +827,12 @@ main() {
             source ".barfrc"
         fi
         set_defaults
-        run_health_check
-        exit "$?"
+        local health_exit=0
+        run_health_check || health_exit=$?
+        if [[ $health_exit -ne 0 ]]; then
+            EXIT_REASON="Health check failed (code: $health_exit)"
+        fi
+        exit "$health_exit"
     fi
 
     log_info "Starting barf in $MODE mode"
@@ -883,7 +889,10 @@ main() {
         fi
 
         # Validate issue ID
-        validate_issue_id "$ISSUE_ID" || exit "$EXIT_INVALID_USAGE"
+        if ! validate_issue_id "$ISSUE_ID"; then
+            EXIT_REASON="Invalid issue ID: $ISSUE_ID"
+            exit "$EXIT_INVALID_USAGE"
+        fi
 
         local issue_path
         issue_path=$(get_issue_path "$ISSUE_ID")

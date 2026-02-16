@@ -41,3 +41,8 @@ Try 'barf --help' for usage information." signal=none
 [2026-02-16 10:35:11] [INFO] Exit: code=2 reason="Unknown option: --unknown-option
 
 Try 'barf --help' for usage information." signal=none
+[2026-02-16 12:33:31] [DEBUG] Loaded .barfrc
+[2026-02-16 12:33:31] [DEBUG] Config validation passed
+[2026-02-16 12:33:31] [INFO] Exit: code=2 reason="Unknown option: --unknown-option
+
+Try 'barf --help' for usage information." signal=none
