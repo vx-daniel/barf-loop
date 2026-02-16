@@ -31,7 +31,7 @@ jobs:
         kcov --version
 
     - name: Run tests with coverage
-      run: ./scripts/coverage.sh
+      run: bash ./scripts/coverage.sh
       env:
         COVERAGE_THRESHOLD: 70
 
