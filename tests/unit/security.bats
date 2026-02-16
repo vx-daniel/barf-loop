@@ -229,25 +229,25 @@ teardown() {
 @test "validate_issue_id: rejects '../../../etc/passwd' (path traversal)" {
     run validate_issue_id "../../../etc/passwd"
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"path traversal"* ]]
 }
 
 @test "validate_issue_id: rejects '../../.ssh/id_rsa' (directory escape)" {
     run validate_issue_id "../../.ssh/id_rsa"
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"path traversal"* ]]
 }
 
 @test "validate_issue_id: rejects '..'" {
     run validate_issue_id ".."
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"path traversal"* ]]
 }
 
 @test "validate_issue_id: rejects '../001'" {
     run validate_issue_id "../001"
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"path traversal"* ]]
 }
 
 # ==================== validate_issue_id: Shell metacharacters ====================
@@ -255,37 +255,36 @@ teardown() {
 @test "validate_issue_id: rejects '\$(rm -rf /)' (command substitution)" {
     run validate_issue_id '$(rm -rf /)'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
 }
 
 @test "validate_issue_id: rejects '\`whoami\`' (backtick execution)" {
     run validate_issue_id '`whoami`'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"unsafe characters"* ]]
 }
 
 @test "validate_issue_id: rejects 'foo; rm bar' (semicolon injection)" {
     run validate_issue_id 'foo; rm bar'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"unsafe characters"* ]]
 }
 
 @test "validate_issue_id: rejects '001 && malicious' (command chaining)" {
     run validate_issue_id '001 && malicious'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"unsafe characters"* ]]
 }
 
 @test "validate_issue_id: rejects '001|cat /etc/passwd' (pipe injection)" {
     run validate_issue_id '001|cat /etc/passwd'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"unsafe characters"* ]]
 }
 
 @test "validate_issue_id: rejects '\${HOME}' (variable expansion)" {
     run validate_issue_id '${HOME}'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"unsafe characters"* ]]
 }
 
 # ==================== validate_issue_id: Path separators ====================
@@ -293,19 +292,19 @@ teardown() {
 @test "validate_issue_id: rejects 'foo/bar' (forward slash)" {
     run validate_issue_id 'foo/bar'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"path traversal"* ]]
 }
 
 @test "validate_issue_id: rejects 'foo\\bar' (backslash)" {
     run validate_issue_id 'foo\bar'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"path traversal"* ]]
 }
 
 @test "validate_issue_id: rejects '/etc/passwd' (absolute path)" {
     run validate_issue_id '/etc/passwd'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"path traversal"* ]]
 }
 
 # ==================== validate_issue_id: Edge cases ====================
@@ -316,17 +315,17 @@ teardown() {
     [[ "$output" == *"cannot be empty"* ]]
 }
 
-@test "validate_issue_id: rejects ID over 50 characters" {
+@test "validate_issue_id: rejects ID over 100 characters" {
     local long_id
-    long_id=$(printf '%0.s1' {1..51})
+    long_id=$(printf '%0.s1' {1..101})
     run validate_issue_id "$long_id"
     [ "$status" -ne 0 ]
     [[ "$output" == *"too long"* ]]
 }
 
-@test "validate_issue_id: accepts ID with exactly 50 characters" {
+@test "validate_issue_id: accepts ID with exactly 100 characters" {
     local max_id
-    max_id=$(printf '%0.s1' {1..50})
+    max_id=$(printf '%0.s1' {1..100})
     run validate_issue_id "$max_id"
     [ "$status" -eq 0 ]
 }
@@ -334,31 +333,54 @@ teardown() {
 @test "validate_issue_id: rejects newline injection" {
     run validate_issue_id $'001\nmalicious'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"unsafe characters"* ]]
 }
 
 @test "validate_issue_id: rejects space character" {
     run validate_issue_id "001 002"
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"unsafe characters"* ]]
 }
 
 @test "validate_issue_id: rejects tab character" {
     run validate_issue_id $'001\t002'
     [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [[ "$output" == *"unsafe characters"* ]]
 }
 
-# ==================== validate_issue_id: Alphabetic (rejected by current pattern) ====================
+# ==================== validate_issue_id: Flexible format (accepted) ====================
 
-@test "validate_issue_id: rejects 'feature-123' (contains letters)" {
+@test "validate_issue_id: accepts 'feature-123'" {
     run validate_issue_id "feature-123"
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [ "$status" -eq 0 ]
 }
 
-@test "validate_issue_id: rejects 'abc' (all letters)" {
+@test "validate_issue_id: accepts 'abc'" {
     run validate_issue_id "abc"
-    [ "$status" -ne 0 ]
-    [[ "$output" == *"Invalid issue ID format"* ]]
+    [ "$status" -eq 0 ]
+}
+
+@test "validate_issue_id: accepts 'PH1-S2-ASSET-SCHEMA-CRUD'" {
+    run validate_issue_id "PH1-S2-ASSET-SCHEMA-CRUD"
+    [ "$status" -eq 0 ]
+}
+
+@test "validate_issue_id: accepts 'my_issue_01'" {
+    run validate_issue_id "my_issue_01"
+    [ "$status" -eq 0 ]
+}
+
+@test "validate_issue_id: accepts '-leading-hyphen'" {
+    run validate_issue_id "-leading-hyphen"
+    [ "$status" -eq 0 ]
+}
+
+@test "validate_issue_id: accepts 'trailing-hyphen-'" {
+    run validate_issue_id "trailing-hyphen-"
+    [ "$status" -eq 0 ]
+}
+
+@test "validate_issue_id: accepts 'has.dot'" {
+    run validate_issue_id "has.dot"
+    [ "$status" -eq 0 ]
 }

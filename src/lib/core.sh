@@ -121,6 +121,8 @@ substitute_prompt_vars() {
 
     sed -e "s|\\\$BARF_ISSUE_ID|${BARF_ISSUE_ID:-}|g" \
         -e "s|\\\${BARF_ISSUE_ID}|${BARF_ISSUE_ID:-}|g" \
+        -e "s|\\\$BARF_ISSUE_FILE|${BARF_ISSUE_FILE:-}|g" \
+        -e "s|\\\${BARF_ISSUE_FILE}|${BARF_ISSUE_FILE:-}|g" \
         -e "s|\\\$BARF_MODE|${BARF_MODE:-}|g" \
         -e "s|\\\${BARF_MODE}|${BARF_MODE:-}|g" \
         -e "s|\\\$BARF_ITERATION|${BARF_ITERATION:-}|g" \
@@ -135,38 +137,16 @@ substitute_prompt_vars() {
 # Validate issue ID format to prevent path traversal attacks
 #
 # SECURITY: This is the primary defense against directory traversal.
-# Issue IDs are used in file paths throughout the codebase, so strict
-# validation is critical to prevent reading/writing arbitrary files.
-#
-# Valid formats: numeric IDs with optional split suffix (001, 001-1, 123-45)
-# Invalid: empty strings, spaces, special characters, path traversal attempts
+# Minimal safety check for issue IDs used in file paths.
+# Blocks path traversal and shell metacharacters only.
+# Format is intentionally unrestricted — file existence is the real gate.
 #
 # Arguments:
 #   $1 - Issue ID to validate
 #
 # Returns:
-#   0 if valid format (safe to use in file operations)
+#   0 if safe to use in file paths
 #   1 on validation failure (writes error to stderr)
-#
-# Side effects:
-#   - Writes error messages to stderr on validation failure
-#   - Does NOT call die() - caller must handle validation failure
-#
-# Attack vectors prevented:
-#   - Path traversal: "../../../etc/passwd", "../../.ssh/id_rsa"
-#   - Null bytes: "001\x00.md" (could bypass extension checks)
-#   - Shell metacharacters: "001; rm -rf /", "001 && cat /etc/passwd"
-#   - Absolute paths: "/etc/issue", "/tmp/malicious"
-#   - Relative paths: "./local", "../parent"
-#   - Length-based DoS: 10000-character strings
-#
-# Examples:
-#   validate_issue_id "001"              # Valid: basic issue
-#   validate_issue_id "005-2"            # Valid: split issue
-#   validate_issue_id "123-45"           # Valid: multi-digit split
-#   validate_issue_id "../etc/passwd"    # Invalid: path traversal
-#   validate_issue_id "001; rm -rf /"    # Invalid: shell injection
-#   validate_issue_id ""                 # Invalid: empty string
 #
 validate_issue_id() {
     local id="$1"
@@ -177,17 +157,21 @@ validate_issue_id() {
         return 1
     }
 
-    # Check max length (prevent DoS via extremely long IDs)
-    if [[ ${#id} -gt 50 ]]; then
-        echo "Issue ID too long (max 50 characters): ${#id} chars" >&2
+    # Block path traversal and dangerous characters
+    if [[ "$id" == *..* || "$id" == */* || "$id" == *\\* ]]; then
+        echo "Invalid issue ID: $id (path traversal blocked)" >&2
         return 1
     fi
 
-    # Must match pattern: digits, optionally followed by -digits
-    # This prevents injection attacks and path traversal
-    if [[ ! "$id" =~ ^[0-9]+(-[0-9]+)?$ ]]; then
-        echo "Invalid issue ID format: $id" >&2
-        echo "Valid formats: 001, 001-1, 123-45" >&2
+    # Block shell metacharacters
+    if [[ "$id" =~ [[:space:]\;\|\&\$\`\(\)\{\}\<\>] ]]; then
+        echo "Invalid issue ID: $id (unsafe characters)" >&2
+        return 1
+    fi
+
+    # Length guard
+    if [[ ${#id} -gt 100 ]]; then
+        echo "Issue ID too long (max 100 characters)" >&2
         return 1
     fi
 

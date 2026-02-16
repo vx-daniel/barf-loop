@@ -205,24 +205,26 @@ load_config() {
     # Set defaults first
     set_defaults
 
-    # FAIL FAST: .barfrc must exist (unless skipped for init)
-    if [[ "${BARF_SKIP_CONFIG_CHECK:-0}" != "1" && ! -f ".barfrc" ]]; then
-        die "$EXIT_INVALID_USAGE" "Configuration not found: .barfrc
+    local config_file="${CONFIG_FILE:-.barfrc}"
 
-Barf requires a .barfrc file in the current directory.
+    # FAIL FAST: config file must exist (unless skipped for init)
+    if [[ "${BARF_SKIP_CONFIG_CHECK:-0}" != "1" && ! -f "$config_file" ]]; then
+        die "$EXIT_INVALID_USAGE" "Configuration not found: $config_file
+
+Barf requires a config file (default: .barfrc in current directory).
 
 Initialize a new project:
   barf init
 
-Or copy from installation:
-  cp ~/.local/share/barf/.barfrc.example .barfrc"
+Or specify a custom config:
+  barf build --config=/path/to/config"
     fi
 
-    # Source .barfrc if present
-    if [[ -f ".barfrc" ]]; then
+    # Source config file if present
+    if [[ -f "$config_file" ]]; then
         # shellcheck source=/dev/null
-        source ".barfrc"
-        log_debug "Loaded .barfrc"
+        source "$config_file"
+        log_debug "Loaded $config_file"
     fi
 
     # Source user config if present

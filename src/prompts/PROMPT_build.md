@@ -4,7 +4,7 @@
 You are building issue $BARF_ISSUE_ID.
 
 ## Context
-- 0a. Study the **ISSUE** located `$ISSUES_DIR/$BARF_ISSUE_ID.md` for requirements.
+- 0a. Study the **ISSUE** located `$BARF_ISSUE_FILE` for requirements.
 - 0b. Study the **PLAN** located `$PLAN_DIR/$BARF_ISSUE_ID.md` for next task.
 - 0c. Read `AGENTS.md` - Operational guide with build/test commands and patterns
 

@@ -60,6 +60,7 @@ ${BOLD}OPTIONS:${RESET}
     --max=N        Max iterations per issue (default: unlimited for build, 1 for plan)
     --batch=N      Process N issues sequentially (default: single issue)
     --model=MODEL  Override model (opus, sonnet, haiku, sonnet-1m)
+    --config=FILE  Use custom config file (default: .barfrc)
     -h, --help     Show this help
     -v, --version  Show version
 

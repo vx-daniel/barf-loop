@@ -152,6 +152,11 @@ EOF
     [ "$status" -eq 0 ]
 }
 
+@test "validate_issue_id accepts alphanumeric ID 'PH1-S2-CRUD'" {
+    run validate_issue_id "PH1-S2-CRUD"
+    [ "$status" -eq 0 ]
+}
+
 @test "validate_issue_id rejects empty ID" {
     run validate_issue_id ""
     [ "$status" -ne 0 ]

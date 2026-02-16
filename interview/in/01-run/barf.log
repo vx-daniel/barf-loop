@@ -1,0 +1,12 @@
+[2026-02-06 14:46:59] [DEBUG] Loaded .barfrc
+[2026-02-06 14:46:59] [DEBUG] Config validation passed
+[2026-02-06 14:46:59] [INFO] Starting barf in plan mode
+[2026-02-06 14:46:59] [INFO] Using model: opus
+[2026-02-06 14:46:59] [INFO] Issue ID: 005
+[2026-02-06 14:46:59] [INFO] Max iterations: 0
+[2026-02-06 14:46:59] [DEBUG] Locked issue 005 (PID: 3660381)
+[2026-02-06 14:47:32] [DEBUG] Checking for plan file: plans/005.md
+[2026-02-06 14:47:32] [DEBUG] Plan file not found: plans/005.md
+[2026-02-06 14:47:32] [DEBUG] Checking for plan file: plans/005.md
+[2026-02-06 14:47:32] [DEBUG] Plan file not found: plans/005.md
+[2026-02-06 14:47:32] [DEBUG] Unlocked issue 005

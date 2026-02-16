@@ -3,7 +3,7 @@
 You are planning issue $BARF_ISSUE_ID.
 
 ## Context
-- 0a. Study the **ISSUE** `$ISSUES_DIR/$BARF_ISSUE_ID.md` for requirements.
+- 0a. Study the **ISSUE** `$BARF_ISSUE_FILE` for requirements.
 - 0b. Study the **PLAN** `$PLAN_DIR/$BARF_ISSUE_ID.md` (if present) to understand plan so far.
 - 0c. Read `AGENTS.md` - Operational guide with build/test commands and patterns
 

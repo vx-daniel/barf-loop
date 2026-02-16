@@ -1,6 +1,6 @@
 Issue $BARF_ISSUE_ID has exceeded context limits and must be split.
 
-1. Read issues/$BARF_ISSUE_ID.md to understand the full requirements.
+1. Read $BARF_ISSUE_FILE to understand the full requirements.
 
 2. Split into 2-3 sub-issues that are independently completable:
    - Create issues/${BARF_ISSUE_ID}-1.md, issues/${BARF_ISSUE_ID}-2.md, etc.

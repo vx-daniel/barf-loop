@@ -64,6 +64,7 @@ MAX_ITERATIONS=0
 BATCH_COUNT=0
 MODEL_OVERRIDE=""
 OUTPUT_FORMAT="markdown"
+CONFIG_FILE=".barfrc"
 
 parse_args() {
     # No arguments - show help
@@ -115,6 +116,10 @@ parse_args() {
                 ;;
             --format=*)
                 OUTPUT_FORMAT="${1#*=}"
+                shift
+                ;;
+            --config=*)
+                CONFIG_FILE="${1#*=}"
                 shift
                 ;;
             -h|--help)
@@ -321,7 +326,13 @@ loop_handle_overflow() {
         info "Context threshold exceeded during iteration - triggering split"
         info "Partial context: $context_usage tokens"
     else
-        info "Final $(context_status_line "$context_usage" "$current_model")"
+        # Defensive: wrap context_status_line with fallback
+        local status_line
+        if status_line=$(context_status_line "$context_usage" "$current_model" 2>/dev/null); then
+            info "Final $status_line"
+        else
+            info "Final context: $context_usage tokens"
+        fi
         warn "Context threshold exceeded!"
     fi
 
@@ -383,12 +394,28 @@ loop_check_plan_completion() {
     plan_dir="${plan_dir%/}"
     local plan_file="$plan_dir/$issue_id.md"
 
+    log_debug "Checking for plan file: $plan_file"
+
     if [[ -f "$plan_file" ]]; then
+        # Read state directly from file (bypass cache to avoid mtime issues)
+        local issue_path
+        issue_path=$(get_issue_path "$issue_id")
+        [[ -f "${issue_path}.working" ]] && issue_path="${issue_path}.working"
+
+        local current_state
+        current_state=$(grep -m1 '^state=' "$issue_path" 2>/dev/null | cut -d= -f2)
+
+        if [[ "$current_state" == "PLANNED" ]]; then
+            log_debug "Issue $issue_id already PLANNED (from file)"
+            return 0
+        fi
+
         info "Plan file created at $plan_file - marking issue as PLANNED"
         issue_set_state "$issue_id" "PLANNED"
         return 0
     fi
 
+    log_debug "Plan file not found: $plan_file"
     return 1
 }
 
@@ -536,6 +563,8 @@ run_loop() {
         BARF_ISSUE_ID="$ISSUE_ID"
         BARF_MODE="$MODE"
         BARF_ITERATION="$iteration"
+        # Get actual issue file path (may be .working if locked)
+        BARF_ISSUE_FILE=$(get_issue_path "$ISSUE_ID")
 
         # Run Claude iteration
         local log_file=".logs/iteration_${ISSUE_ID}_${iteration}.json"
@@ -583,7 +612,13 @@ run_loop() {
                 fi
             else
                 # No overflow - show final status
-                info "Final $(context_status_line "$context_usage" "$model")"
+                # Defensive: wrap context_status_line with fallback
+                local status_line
+                if status_line=$(context_status_line "$context_usage" "$model" 2>/dev/null); then
+                    info "Final $status_line"
+                else
+                    info "Final context: $context_usage tokens"
+                fi
             fi
         fi
 
@@ -702,6 +737,9 @@ Expected locations:
     mkdir -p .logs
     info "Created .logs/ directory"
 
+    mkdir -p "${PLAN_DIR:-plans}"
+    info "Created ${PLAN_DIR:-plans}/ directory"
+
     # Bootstrap AGENTS.md (need to set defaults first)
     export BARF_SKIP_CONFIG_CHECK=1
     set_defaults
@@ -754,6 +792,13 @@ main() {
                         # Don't load config yet
                         :
                     else
+                        # Pre-parse --config= before loading config
+                        for arg in "$@"; do
+                            if [[ "$arg" == --config=* ]]; then
+                                CONFIG_FILE="${arg#*=}"
+                                break
+                            fi
+                        done
                         # Valid mode - load config first
                         load_config
                     fi
@@ -773,6 +818,11 @@ main() {
 
     # Handle doctor mode (no config required, but uses defaults)
     if [[ "$MODE" == "doctor" ]]; then
+        # Source .barfrc if present so doctor checks configured paths
+        if [[ -f ".barfrc" ]]; then
+            # shellcheck source=/dev/null
+            source ".barfrc"
+        fi
         set_defaults
         run_health_check
         exit "$?"
@@ -819,12 +869,11 @@ main() {
         # Auto-select issue if not provided
         if [[ -z "$ISSUE_ID" ]]; then
             # Try to auto-select next issue
-            if ! ISSUE_ID=$(auto_select_issue "$MODE" 2>/dev/null); then
+            if ! ISSUE_ID=$(auto_select_issue "$MODE"); then
                 if $batch_mode && [[ $issues_processed -gt 0 ]]; then
                     info "No more issues to process"
                     break
                 else
-                    error_issue_not_found "auto"
                     exit "$EXIT_ISSUE_NOT_FOUND"
                 fi
             fi
@@ -872,7 +921,16 @@ main() {
         # Check if issue was successfully processed
         issue_load "$ISSUE_ID"
         if [[ "$MODE" == "plan" && "$ISSUE_STATE" != "PLANNED" ]]; then
-            warn "Issue $ISSUE_ID not marked as PLANNED - stopping batch"
+            warn "Issue $ISSUE_ID not marked as PLANNED (state: $ISSUE_STATE) - stopping batch"
+            local plan_dir="${PLAN_DIR:-plans}"
+            warn "Expected plan file at: $plan_dir/$ISSUE_ID.md"
+            if [[ -f "$plan_dir/$ISSUE_ID.md" ]]; then
+                warn "Plan file EXISTS but state not updated - this is a bug"
+            else
+                warn "Plan file not found - Claude may have saved to wrong location"
+                # Check common wrong locations
+                [[ -f "$HOME/.claude/plans/$ISSUE_ID.md" ]] && warn "Found at ~/.claude/plans/$ISSUE_ID.md (wrong location!)"
+            fi
             break
         fi
 

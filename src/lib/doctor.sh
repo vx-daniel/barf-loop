@@ -9,7 +9,7 @@ source "${BASH_SOURCE%/*}/constants.sh"
 #
 # Validates the barf installation and runtime environment.
 # Checks: Bash version (>=4), dependencies (claude, jq), configuration validity,
-# directory structure, log file size, and incomplete work (.working files).
+# directory structure, log file size, and incomplete work ( files).
 #
 # Returns:
 #   0 on success (no errors)
@@ -112,17 +112,17 @@ run_health_check() {
         echo "✓ No log file"
     fi
 
-    # Check for .working files
+    # Check for  files
     echo -n "Checking for incomplete work... "
     local working_files=0
     if [[ -d "${ISSUES_DIR:-issues}" ]]; then
-        working_files=$(find "${ISSUES_DIR:-issues}" -name "*.md.working" 2>/dev/null | wc -l | tr -d ' ')
+        working_files=$(find "${ISSUES_DIR:-issues}" -name "*.md" 2>/dev/null | wc -l | tr -d ' ')
     fi
 
     if [[ $working_files -eq 0 ]]; then
         echo "✓ No incomplete work"
     else
-        echo "⚠ Found $working_files .working file(s)"
+        echo "⚠ Found $working_files  file(s)"
         echo "  Issue may be mid-update. Run barf to recover."
         ((warnings++))
     fi
