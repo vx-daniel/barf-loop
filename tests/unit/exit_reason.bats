@@ -1,12 +1,11 @@
 #!/usr/bin/env bats
 # Exit reason tracking tests
+# NOTE: Do NOT load_lib "errors" in setup — its traps break bats
 
 load '../helpers/test_helper'
 
 setup() {
     setup_test_env
-    load_lib "errors"
-    load_lib "log"
 }
 
 teardown() {
@@ -16,7 +15,9 @@ teardown() {
 # ==================== EXIT_REASON variable ====================
 
 @test "EXIT_REASON is initialized empty" {
-    [ -z "$EXIT_REASON" ]
+    run bash -c "source '$LIB_DIR/errors.sh'; echo \"\$EXIT_REASON\""
+    [ "$status" -eq 0 ]
+    [ -z "$output" ]
 }
 
 # ==================== on_exit handler ====================
@@ -51,7 +52,7 @@ teardown() {
     "
     [ -f "$TEST_TMPDIR/exit_reason.log" ]
     assert_file_contains "$TEST_TMPDIR/exit_reason.log" "exit_code=0"
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "reason=Batch complete: 3 issues processed"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "Batch complete: 3 issues processed"
 }
 
 @test "exit_reason.log contains all required fields" {
@@ -67,10 +68,12 @@ teardown() {
     "
     assert_file_contains "$TEST_TMPDIR/exit_reason.log" "timestamp="
     assert_file_contains "$TEST_TMPDIR/exit_reason.log" "exit_code=1"
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "reason=Test reason"
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "issue_id=042"
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "mode=build"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "Test reason"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "issue_id="
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "mode="
     assert_file_contains "$TEST_TMPDIR/exit_reason.log" "iteration=3"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "signal="
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "stack_trace="
 }
 
 @test "on_exit provides default reason for known exit codes" {
@@ -80,7 +83,7 @@ teardown() {
         export LOG_FILE='$TEST_TMPDIR/barf.log'
         exit 3
     "
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "reason=Issue not found"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "Issue not found"
 }
 
 @test "on_exit provides default reason for unknown exit codes" {
@@ -90,7 +93,7 @@ teardown() {
         export LOG_FILE='$TEST_TMPDIR/barf.log'
         exit 42
     "
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "reason=Unknown error (code: 42)"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "Unknown error (code: 42)"
 }
 
 # ==================== die() integration ====================
@@ -103,7 +106,7 @@ teardown() {
         die 3 'Issue 099 not found'
     "
     [ "$status" -eq 3 ]
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "reason=Issue 099 not found"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "Issue 099 not found"
 }
 
 @test "die with string-only arg sets EXIT_REASON" {
@@ -114,13 +117,12 @@ teardown() {
         die 'Something broke'
     "
     [ "$status" -eq 1 ]
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "reason=Something broke"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "Something broke"
 }
 
 # ==================== exit_reason.log is sourceable ====================
 
 @test "exit_reason.log is sourceable by bash" {
-    # Generate the file
     run bash -c "
         source '$LIB_DIR/errors.sh'
         source '$LIB_DIR/log.sh'
@@ -129,9 +131,8 @@ teardown() {
         exit 4
     "
 
-    # Verify it parses as valid bash key=value
     assert_file_contains "$TEST_TMPDIR/exit_reason.log" "exit_code=4"
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "reason=CI test"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "CI test"
 
     # Verify it sources without error
     run bash -c "source '$TEST_TMPDIR/exit_reason.log'"

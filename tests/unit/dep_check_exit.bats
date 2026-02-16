@@ -21,5 +21,5 @@ teardown() {
         require_command 'nonexistent_cmd_xyz_12345'
     "
     [ "$status" -eq 6 ]
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "reason=Required command not found: nonexistent_cmd_xyz_12345"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "Required command not found: nonexistent_cmd_xyz_12345"
 }

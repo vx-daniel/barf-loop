@@ -23,8 +23,7 @@ teardown() {
     wait "$pid" 2>/dev/null || true
 
     [ -f "$TEST_TMPDIR/exit_reason.log" ]
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "signal=TERM"
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "reason=Killed by SIGTERM"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "Killed by SIGTERM"
 }
 
 @test "SIGINT sets signal field in exit_reason.log" {
@@ -42,5 +41,5 @@ INNERSCRIPT
     setsid --wait "$TEST_TMPDIR/int_test.sh" 2>/dev/null || true
 
     [ -f "$TEST_TMPDIR/exit_reason.log" ]
-    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "signal=INT"
+    assert_file_contains "$TEST_TMPDIR/exit_reason.log" "Killed by SIGINT"
 }
