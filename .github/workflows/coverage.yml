@@ -38,7 +38,7 @@ jobs:
     - name: Upload coverage to Codecov
       uses: codecov/codecov-action@v4
       with:
-        files: ./coverage/merged/cobertura.xml
+        files: ./coverage/merged/kcov-merged/cobertura.xml
         fail_ci_if_error: false
       env:
         CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
@@ -55,7 +55,7 @@ jobs:
       with:
         script: |
           const fs = require('fs');
-          const coverageFile = './coverage/merged/coverage.json';
+          const coverageFile = './coverage/merged/kcov-merged/coverage.json';
 
           if (!fs.existsSync(coverageFile)) {
             console.log('Coverage file not found');
@@ -63,7 +63,7 @@ jobs:
           }
 
           const coverage = JSON.parse(fs.readFileSync(coverageFile, 'utf8'));
-          const percent = coverage.percent_covered || 0;
+          const percent = coverage.percent_covered || '0';
 
           const body = `## Coverage Report\n\nLine Coverage: **${percent}%**\n\nView full report in artifacts.`;
 

@@ -35,7 +35,7 @@ run_health_check() {
         echo "✓ $(bash --version | head -1)"
     else
         echo "✗ Bash 4.0+ required (found: ${BASH_VERSION})"
-        ((errors++))
+        errors=$((errors + 1))
     fi
 
     # Check dependencies
@@ -51,7 +51,7 @@ run_health_check() {
         echo "✓ All dependencies found"
     else
         echo "✗ Missing: ${missing[*]}"
-        ((errors++))
+        errors=$((errors + 1))
     fi
 
     # Check configuration
@@ -70,11 +70,11 @@ run_health_check() {
             echo "✓ Configuration valid"
         else
             echo "✗ Configuration invalid (syntax error or missing required vars)"
-            ((errors++))
+            errors=$((errors + 1))
         fi
     else
         echo "⚠ Not found (run: barf init)"
-        ((warnings++))
+        warnings=$((warnings + 1))
     fi
 
     # Check directories
@@ -90,7 +90,7 @@ run_health_check() {
         echo "✓ All directories exist"
     else
         echo "⚠ Missing: ${missing_dirs[*]}"
-        ((warnings++))
+        warnings=$((warnings + 1))
     fi
 
     # Check log file size
@@ -106,7 +106,7 @@ run_health_check() {
         bytes=$(stat -c%s "${log_file}" 2>/dev/null || stat -f%z "${log_file}" 2>/dev/null || echo 0)
         if [[ ${bytes} -gt "${MAX_LOG_FILE_SIZE_BYTES}" ]]; then  # 50MB
             echo "  ⚠ Log file is large (>50MB). Consider rotation settings."
-            ((warnings++))
+            warnings=$((warnings + 1))
         fi
     else
         echo "✓ No log file"
@@ -124,7 +124,7 @@ run_health_check() {
     else
         echo "⚠ Found ${working_files} .working file(s) - incomplete work detected"
         echo "  Issue may be mid-update. Run barf to recover."
-        ((warnings++))
+        warnings=$((warnings + 1))
     fi
 
     # Summary

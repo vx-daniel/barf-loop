@@ -41,53 +41,60 @@ fi
 rm -rf "$COVERAGE_DIR"
 mkdir -p "$COVERAGE_DIR"
 
-# Run unit tests with coverage
-echo "Running unit tests..."
-if ls tests/unit/*.bats &>/dev/null; then
-    for test_file in tests/unit/*.bats; do
-        test_name=$(basename "$test_file" .bats)
-        echo "  - $test_name"
+coverage_count=0
 
-        kcov \
-            --exclude-path=tests \
-            --exclude-path=/tmp \
-            --bash-dont-parse-binary-dir \
-            "$COVERAGE_DIR/$test_name" \
-            bats "$test_file" >/dev/null 2>&1 || true
-    done
-else
-    echo -e "${YELLOW}  No unit tests found${RESET}"
-fi
+run_kcov_tests() {
+    local label="$1" dir="$2"
+    echo "Running ${label} tests..."
+    if ls "${dir}"/*.bats &>/dev/null; then
+        for test_file in "${dir}"/*.bats; do
+            local test_name
+            test_name=$(basename "$test_file" .bats)
+            echo "  - $test_name"
 
-# Run integration tests with coverage
-echo "Running integration tests..."
-if ls tests/integration/*.bats &>/dev/null; then
-    for test_file in tests/integration/*.bats; do
-        test_name=$(basename "$test_file" .bats)
-        echo "  - $test_name"
+            if kcov \
+                --exclude-path=tests \
+                --exclude-path=/tmp \
+                --bash-dont-parse-binary-dir \
+                "$COVERAGE_DIR/$test_name" \
+                bats "$test_file" >/dev/null 2>&1; then
+                if find "$COVERAGE_DIR/$test_name" -name "coverage.json" -print -quit 2>/dev/null | grep -q .; then
+                    coverage_count=$((coverage_count + 1))
+                else
+                    echo -e "    ${YELLOW}⚠ kcov ran but produced no coverage data${RESET}"
+                fi
+            else
+                echo -e "    ${YELLOW}⚠ kcov exited non-zero (test may have failed)${RESET}"
+            fi
+        done
+    else
+        echo -e "${YELLOW}  No ${label} tests found${RESET}"
+    fi
+}
 
-        kcov \
-            --exclude-path=tests \
-            --exclude-path=/tmp \
-            --bash-dont-parse-binary-dir \
-            "$COVERAGE_DIR/$test_name" \
-            bats "$test_file" >/dev/null 2>&1 || true
-    done
-else
-    echo -e "${YELLOW}  No integration tests found${RESET}"
-fi
+run_kcov_tests "unit" "tests/unit"
+run_kcov_tests "integration" "tests/integration"
 
 # Merge coverage reports
 echo ""
-echo "Merging coverage reports..."
+if [ "$coverage_count" -eq 0 ]; then
+    echo -e "${RED}✗ No coverage data produced by any test${RESET}"
+    echo "  kcov version: $(kcov --version 2>&1 || echo unknown)"
+    echo "  Diagnostic: listing coverage dir contents:"
+    ls -la "$COVERAGE_DIR"/ 2>/dev/null || echo "  (empty)"
+    exit 1
+fi
+
+echo "Merging coverage reports ($coverage_count test suites)..."
 kcov --merge "$COVERAGE_DIR/merged" "$COVERAGE_DIR"/* 2>/dev/null || {
     echo -e "${RED}✗ Failed to merge coverage reports${RESET}"
     exit 1
 }
 
 # Extract coverage percentage
-if [ -f "$COVERAGE_DIR/merged/coverage.json" ]; then
-    COVERAGE=$(grep -oP 'percent_covered":\K[0-9.]+' "$COVERAGE_DIR/merged/coverage.json" | head -1)
+MERGED_COVERAGE=$(find "$COVERAGE_DIR/merged" -name "coverage.json" -print -quit 2>/dev/null)
+if [ -n "$MERGED_COVERAGE" ]; then
+    COVERAGE=$(grep -oP '"percent_covered":\s*"\K[0-9.]+' "$MERGED_COVERAGE" | tail -1)
 else
     echo -e "${RED}✗ Coverage report not found${RESET}"
     exit 1
