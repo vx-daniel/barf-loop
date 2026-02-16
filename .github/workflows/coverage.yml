@@ -16,15 +16,18 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y bats bc
+        sudo apt-get install -y bats bc cmake g++ pkg-config \
+          libdw-dev libcurl4-openssl-dev libiberty-dev
 
-    - name: Install kcov
+    - name: Build and install kcov
       run: |
         KCOV_VERSION=v43
-        wget -q "https://github.com/SimonKagstrom/kcov/releases/download/${KCOV_VERSION}/kcov-amd64.tar.gz"
-        tar xzf kcov-amd64.tar.gz
-        sudo mv usr/local/bin/kcov /usr/local/bin/
-        rm -rf kcov-amd64.tar.gz usr/
+        wget -q "https://github.com/SimonKagstrom/kcov/archive/refs/tags/${KCOV_VERSION}.tar.gz"
+        tar xzf "${KCOV_VERSION}.tar.gz"
+        cd "kcov-${KCOV_VERSION#v}"
+        cmake -S . -B build
+        cmake --build build -j "$(nproc)"
+        sudo cmake --install build
         kcov --version
 
     - name: Run tests with coverage
