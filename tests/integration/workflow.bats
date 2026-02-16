@@ -520,32 +520,15 @@ EOF
 
 # ==================== Plan File Management ====================
 
-@test "integration: plans directory created automatically" {
+@test "integration: plans directory created by init" {
     "$BARF_CMD" init
 
-    # Plans dir should not exist yet
-    [ ! -d "plans" ]
-
-    # Create a mock issue
-    cat > issues/001.md <<'EOF'
----
-id=001
-title=Test Plan
-state=NEW
-parent=
-children=
-split_count=0
----
-# Test Plan
-EOF
-
-    # Simulate plan creation by creating the plan file
-    # (In real workflow, Claude would create this)
-    mkdir -p plans
-    echo "# Implementation Plan" > plans/001.md
-
-    # Verify directory exists
+    # Plans dir should be created by init
     [ -d "plans" ]
+
+    # Can write plan files into it
+    echo "# Implementation Plan" > plans/001.md
+    [ -f "plans/001.md" ]
 }
 
 @test "integration: plan file named by issue ID" {

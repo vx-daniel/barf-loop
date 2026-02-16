@@ -16,7 +16,16 @@ jobs:
     - name: Install dependencies
       run: |
         sudo apt-get update
-        sudo apt-get install -y bats kcov bc
+        sudo apt-get install -y bats bc
+
+    - name: Install kcov
+      run: |
+        KCOV_VERSION=v43
+        wget -q "https://github.com/SimonKagstrom/kcov/releases/download/${KCOV_VERSION}/kcov-amd64.tar.gz"
+        tar xzf kcov-amd64.tar.gz
+        sudo mv usr/local/bin/kcov /usr/local/bin/
+        rm -rf kcov-amd64.tar.gz usr/
+        kcov --version
 
     - name: Run tests with coverage
       run: ./scripts/coverage.sh
