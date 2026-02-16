@@ -255,6 +255,13 @@ teardown() {
 @test "validate_issue_id: rejects '\$(rm -rf /)' (command substitution)" {
     run validate_issue_id '$(rm -rf /)'
     [ "$status" -ne 0 ]
+    [[ "$output" == *"path traversal"* ]]  # / caught before $()
+}
+
+@test "validate_issue_id: rejects '\$(whoami)' (command substitution without slash)" {
+    run validate_issue_id '$(whoami)'
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"unsafe characters"* ]]
 }
 
 @test "validate_issue_id: rejects '\`whoami\`' (backtick execution)" {
@@ -277,6 +284,12 @@ teardown() {
 
 @test "validate_issue_id: rejects '001|cat /etc/passwd' (pipe injection)" {
     run validate_issue_id '001|cat /etc/passwd'
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"path traversal"* ]]  # / caught before |
+}
+
+@test "validate_issue_id: rejects '001|whoami' (pipe without slash)" {
+    run validate_issue_id '001|whoami'
     [ "$status" -ne 0 ]
     [[ "$output" == *"unsafe characters"* ]]
 }

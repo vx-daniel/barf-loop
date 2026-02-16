@@ -589,6 +589,7 @@ run_loop() {
             fi
 
         elif [[ $claude_result -eq 2 ]]; then
+            EXIT_REASON="Claude execution failed on issue $ISSUE_ID iteration $iteration"
             warn "Claude execution failed"
             break
 
@@ -874,6 +875,7 @@ main() {
                     info "No more issues to process"
                     break
                 else
+                    EXIT_REASON="No issues available for mode: $MODE"
                     exit "$EXIT_ISSUE_NOT_FOUND"
                 fi
             fi
@@ -887,6 +889,7 @@ main() {
         issue_path=$(get_issue_path "$ISSUE_ID")
         if [[ ! -f "$issue_path" && ! -f "${issue_path}.working" ]]; then
             error_issue_not_found "$ISSUE_ID"
+            EXIT_REASON="Issue $ISSUE_ID not found"
             exit "$EXIT_ISSUE_NOT_FOUND"
         fi
 
@@ -921,6 +924,7 @@ main() {
         # Check if issue was successfully processed
         issue_load "$ISSUE_ID"
         if [[ "$MODE" == "plan" && "$ISSUE_STATE" != "PLANNED" ]]; then
+            EXIT_REASON="Issue $ISSUE_ID not marked PLANNED (state: $ISSUE_STATE)"
             warn "Issue $ISSUE_ID not marked as PLANNED (state: $ISSUE_STATE) - stopping batch"
             local plan_dir="${PLAN_DIR:-plans}"
             warn "Expected plan file at: $plan_dir/$ISSUE_ID.md"

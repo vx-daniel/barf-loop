@@ -12,6 +12,73 @@ readonly EXIT_CONTEXT_OVERFLOW=5
 readonly EXIT_MISSING_DEPENDENCY=6
 readonly EXIT_LOCK_CONFLICT=7
 
+# Global exit reason — set before exit to provide human-readable context
+EXIT_REASON=""
+_EXIT_STACK=""
+_EXIT_SIGNAL=""
+
+_on_err() {
+    local i stack=""
+    for ((i=1; i<${#FUNCNAME[@]}; i++)); do
+        [[ -n "$stack" ]] && stack+=" > "
+        stack+="${FUNCNAME[$i]}():${BASH_SOURCE[$i]##*/}:${BASH_LINENO[$((i-1))]}"
+    done
+    _EXIT_STACK="$stack"
+}
+trap _on_err ERR
+
+# Exit trap handler — logs why the script exited
+on_exit() {
+    local exit_code=$?
+    local reason="${EXIT_REASON}"
+
+    # Default reason from exit code if not explicitly set
+    if [[ -z "$reason" ]]; then
+        case $exit_code in
+            0) return ;; # Silent on clean success
+            1) reason="General error" ;;
+            2) reason="Invalid usage" ;;
+            3) reason="Issue not found" ;;
+            4) reason="Tests failed" ;;
+            5) reason="Context overflow" ;;
+            6) reason="Missing dependency" ;;
+            7) reason="Lock conflict" ;;
+            *) reason="Unknown error (code: $exit_code)" ;;
+        esac
+    fi
+
+    # Build stack trace — use ERR snapshot if available, else live stack
+    local stack="${_EXIT_STACK}"
+    if [[ -z "$stack" ]]; then
+        local i
+        for ((i=1; i<${#FUNCNAME[@]}; i++)); do
+            [[ -n "$stack" ]] && stack+=" > "
+            stack+="${FUNCNAME[$i]}():${BASH_SOURCE[$i]##*/}:${BASH_LINENO[$((i-1))]}"
+        done
+    fi
+
+    # Log if log_info is available (errors.sh loads before log.sh)
+    if type -t log_info &>/dev/null; then
+        log_info "Exit: code=$exit_code reason=\"$reason\" signal=${_EXIT_SIGNAL:-none}"
+    fi
+
+    # Write machine-readable exit reason for CI/automation
+    local log_dir
+    log_dir="$(dirname "${LOG_FILE:-.logs/barf.log}")"
+    mkdir -p "$log_dir" 2>/dev/null || true
+    cat > "$log_dir/exit_reason.log" <<EOF
+timestamp=$(date -Iseconds 2>/dev/null || date '+%Y-%m-%dT%H:%M:%S')
+exit_code=$exit_code
+reason=$reason
+signal=${_EXIT_SIGNAL:-none}
+stack_trace=$stack
+issue_id=${ISSUE_ID:-none}
+mode=${MODE:-none}
+iteration=${BARF_ITERATION:-0}
+EOF
+}
+trap on_exit EXIT
+
 # Valid modes for CLI
 readonly VALID_MODES="plan build status init doctor"
 
@@ -27,6 +94,7 @@ die() {
         code="$EXIT_GENERAL_ERROR"
     fi
 
+    EXIT_REASON="$message"
     echo "ERROR: $message" >&2
     exit "$code"
 }

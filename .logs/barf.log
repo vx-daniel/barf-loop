@@ -14,3 +14,30 @@
 [2026-02-06 15:29:42] [DEBUG] Config validation passed
 [2026-02-06 16:19:09] [DEBUG] Loaded .barfrc
 [2026-02-06 16:19:09] [DEBUG] Config validation passed
+[2026-02-13 11:48:18] [DEBUG] Loaded .barfrc
+[2026-02-13 11:48:18] [DEBUG] Config validation passed
+[2026-02-16 09:41:46] [DEBUG] Loaded .barfrc
+[2026-02-16 09:41:46] [DEBUG] Config validation passed
+[2026-02-16 09:41:46] [INFO] Exit: code=2 reason="Unknown option: --unknown-option
+
+Try 'barf --help' for usage information."
+[2026-02-16 09:42:19] [DEBUG] Loaded .barfrc
+[2026-02-16 09:42:19] [DEBUG] Config validation passed
+[2026-02-16 09:42:19] [INFO] Exit: code=2 reason="Unknown option: --unknown-option
+
+Try 'barf --help' for usage information."
+[2026-02-16 09:42:50] [DEBUG] Loaded .barfrc
+[2026-02-16 09:42:50] [DEBUG] Config validation passed
+[2026-02-16 09:42:50] [INFO] Exit: code=2 reason="Unknown option: --unknown-option
+
+Try 'barf --help' for usage information."
+[2026-02-16 10:34:39] [DEBUG] Loaded .barfrc
+[2026-02-16 10:34:39] [DEBUG] Config validation passed
+[2026-02-16 10:34:39] [INFO] Exit: code=2 reason="Unknown option: --unknown-option
+
+Try 'barf --help' for usage information." signal=none
+[2026-02-16 10:35:11] [DEBUG] Loaded .barfrc
+[2026-02-16 10:35:11] [DEBUG] Config validation passed
+[2026-02-16 10:35:11] [INFO] Exit: code=2 reason="Unknown option: --unknown-option
+
+Try 'barf --help' for usage information." signal=none

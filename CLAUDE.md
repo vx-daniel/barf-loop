@@ -16,6 +16,7 @@
 - **Example:** `11-realtime-context-overflow-interruption.md`
 
 **Process:**
+
 1. When creating a plan, determine the next sequential number by checking existing files in `interview/out/`
 2. Use a descriptive, hyphenated name that clearly indicates the plan's purpose
 3. Save the final plan to `interview/out/NN-descriptive-name.md`
