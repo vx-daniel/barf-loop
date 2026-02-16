@@ -23,7 +23,7 @@ set -Eeuo pipefail
 #
 check_bash_version() {
     if ((BASH_VERSINFO[0] < MIN_BASH_MAJOR_VERSION)); then
-        die "$EXIT_MISSING_DEPENDENCY" "Bash 4.0+ required (current: $BASH_VERSION)"
+        die "${EXIT_MISSING_DEPENDENCY}" "Bash 4.0+ required (current: ${BASH_VERSION})"
     fi
 }
 
@@ -50,9 +50,9 @@ check_bash_version() {
 require_command() {
     local cmd="$1"
 
-    if ! command -v "$cmd" &>/dev/null; then
-        error_missing_dependency "$cmd"
-        die "$EXIT_MISSING_DEPENDENCY" "Required command not found: $cmd"
+    if ! command -v "${cmd}" &>/dev/null; then
+        error_missing_dependency "${cmd}"
+        die "${EXIT_MISSING_DEPENDENCY}" "Required command not found: ${cmd}"
     fi
 }
 
@@ -128,7 +128,7 @@ substitute_prompt_vars() {
         -e "s|\\\${ISSUES_DIR}|${ISSUES_DIR:-issues}|g" \
         -e "s|\\\$PLAN_DIR|${PLAN_DIR:-plans}|g" \
         -e "s|\\\${PLAN_DIR}|${PLAN_DIR:-plans}|g" \
-        "$file"
+        "${file}"
 }
 
 # Validate issue ID format to prevent path traversal attacks
@@ -149,20 +149,20 @@ validate_issue_id() {
     local id="$1"
 
     # Must not be empty
-    [[ -z "$id" ]] && {
+    [[ -z "${id}" ]] && {
         echo "Issue ID cannot be empty" >&2
         return 1
     }
 
     # Block path traversal and dangerous characters
-    if [[ "$id" == *..* || "$id" == */* || "$id" == *\\* ]]; then
-        echo "Invalid issue ID: $id (path traversal blocked)" >&2
+    if [[ "${id}" == *..* || "${id}" == */* || "${id}" == *\\* ]]; then
+        echo "Invalid issue ID: ${id} (path traversal blocked)" >&2
         return 1
     fi
 
     # Block shell metacharacters
-    if [[ "$id" =~ [[:space:]\;\|\&\$\`\(\)\{\}\<\>] ]]; then
-        echo "Invalid issue ID: $id (unsafe characters)" >&2
+    if [[ "${id}" =~ [[:space:]\;\|\&\$\`\(\)\{\}\<\>] ]]; then
+        echo "Invalid issue ID: ${id} (unsafe characters)" >&2
         return 1
     fi
 
@@ -183,12 +183,12 @@ validate_test_command() {
     local var_name="${2:-TEST_COMMAND}"  # For error messages
 
     # Empty command is valid (feature disabled)
-    [[ -z "$cmd" ]] && return 0
+    [[ -z "${cmd}" ]] && return 0
 
     # LAYER 1: Reject shell metacharacters that enable injection
     # Covers: chaining (;&&||), subshells ($`), pipes (|), braces ({})
-    if [[ "$cmd" =~ [\;\&\|\`\$\(\)\{\}\<\>] ]]; then
-        echo "$var_name contains unsafe shell metacharacters: $cmd" >&2
+    if [[ "${cmd}" =~ [\;\&\|\`\$\(\)\{\}\<\>] ]]; then
+        echo "${var_name} contains unsafe shell metacharacters: ${cmd}" >&2
         return 1
     fi
 
@@ -197,13 +197,13 @@ validate_test_command() {
     cmd_name="${cmd%% *}"
 
     # LAYER 2: Whitelist check for command name
-    case "$cmd_name" in
+    case "${cmd_name}" in
         # Test runners
         bats|npm|npx|pytest|make|cargo|go|yarn|pnpm|mvn|gradle|jest|mocha|vitest)
             return 0
             ;;
         *)
-            echo "$var_name uses non-whitelisted command: $cmd_name" >&2
+            echo "${var_name} uses non-whitelisted command: ${cmd_name}" >&2
             echo "Allowed: bats, npm, npx, pytest, make, cargo, go, yarn, pnpm, mvn, gradle, jest, mocha, vitest" >&2
             return 1
             ;;
@@ -236,10 +236,10 @@ get_issue_path() {
     local path="${issues_dir}/${id}.md"
 
     # Handle locked files (.working suffix)
-    if [[ ! -f "$path" ]] && [[ -f "${path}.working" ]]; then
+    if [[ ! -f "${path}" ]] && [[ -f "${path}.working" ]]; then
         echo "${path}.working"
     else
-        echo "$path"
+        echo "${path}"
     fi
 }
 
@@ -265,11 +265,11 @@ get_issue_path() {
 #
 get_script_dir() {
     local source="${BASH_SOURCE[0]}"
-    while [[ -L "$source" ]]; do
+    while [[ -L "${source}" ]]; do
         local dir
-        dir=$(cd -P "$(dirname "$source")" && pwd)
-        source=$(readlink "$source")
-        [[ "$source" != /* ]] && source="$dir/$source"
+        dir=$(cd -P "$(dirname "${source}")" && pwd)
+        source=$(readlink "${source}")
+        [[ "${source}" != /* ]] && source="${dir}/${source}"
     done
-    cd -P "$(dirname "$source")" && pwd
+    cd -P "$(dirname "${source}")" && pwd
 }

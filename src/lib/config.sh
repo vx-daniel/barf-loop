@@ -11,10 +11,10 @@ fi
 
 # Model context limits lookup table
 declare -gA MODEL_CONTEXT_LIMITS=(
-    ["opus"]=$STANDARD_MODEL_CONTEXT_LIMIT
-    ["sonnet"]=$STANDARD_MODEL_CONTEXT_LIMIT
-    ["haiku"]=$STANDARD_MODEL_CONTEXT_LIMIT
-    ["sonnet-1m"]=$EXTENDED_MODEL_CONTEXT_LIMIT
+    ["opus"]=${STANDARD_MODEL_CONTEXT_LIMIT}
+    ["sonnet"]=${STANDARD_MODEL_CONTEXT_LIMIT}
+    ["haiku"]=${STANDARD_MODEL_CONTEXT_LIMIT}
+    ["sonnet-1m"]=${EXTENDED_MODEL_CONTEXT_LIMIT}
 )
 
 # Set default values for all configuration variables
@@ -37,8 +37,8 @@ declare -gA MODEL_CONTEXT_LIMITS=(
 #
 set_defaults() {
     # Context management
-    CONTEXT_USAGE_PERCENT="${CONTEXT_USAGE_PERCENT:-$DEFAULT_CONTEXT_USAGE_PERCENT}"
-    MAX_AUTO_SPLITS="${MAX_AUTO_SPLITS:-$DEFAULT_MAX_AUTO_SPLITS}"
+    CONTEXT_USAGE_PERCENT="${CONTEXT_USAGE_PERCENT:-${DEFAULT_CONTEXT_USAGE_PERCENT}}"
+    MAX_AUTO_SPLITS="${MAX_AUTO_SPLITS:-${DEFAULT_MAX_AUTO_SPLITS}}"
 
     # Paths
     ISSUES_DIR="${ISSUES_DIR:-issues}"
@@ -54,7 +54,7 @@ set_defaults() {
     # Modes
     DEFAULT_MODE="${DEFAULT_MODE:-plan}"
     MAX_ITERATIONS="${MAX_ITERATIONS:-0}"
-    CLAUDE_TIMEOUT="${CLAUDE_TIMEOUT:-$DEFAULT_CLAUDE_TIMEOUT_SECONDS}"  # 1 hour default
+    CLAUDE_TIMEOUT="${CLAUDE_TIMEOUT:-${DEFAULT_CLAUDE_TIMEOUT_SECONDS}}"  # 1 hour default
 
     # Validation commands
     TEST_COMMAND="${TEST_COMMAND:-}"
@@ -113,48 +113,48 @@ set_defaults() {
 #
 validate_config() {
     # CONTEXT_USAGE_PERCENT must be numeric and 1-100
-    if [[ ! "$CONTEXT_USAGE_PERCENT" =~ ^[0-9]+$ ]]; then
-        die "$EXIT_GENERAL_ERROR" "CONTEXT_USAGE_PERCENT must be numeric (got: $CONTEXT_USAGE_PERCENT)"
+    if [[ ! "${CONTEXT_USAGE_PERCENT}" =~ ^[0-9]+$ ]]; then
+        die "${EXIT_GENERAL_ERROR}" "CONTEXT_USAGE_PERCENT must be numeric (got: ${CONTEXT_USAGE_PERCENT})"
     fi
     if (( CONTEXT_USAGE_PERCENT < 1 || CONTEXT_USAGE_PERCENT > 100 )); then
-        die "$EXIT_GENERAL_ERROR" "CONTEXT_USAGE_PERCENT must be 1-100 (got: $CONTEXT_USAGE_PERCENT)"
+        die "${EXIT_GENERAL_ERROR}" "CONTEXT_USAGE_PERCENT must be 1-100 (got: ${CONTEXT_USAGE_PERCENT})"
     fi
 
     # MAX_AUTO_SPLITS must be numeric
-    if [[ ! "$MAX_AUTO_SPLITS" =~ ^[0-9]+$ ]]; then
-        die "$EXIT_GENERAL_ERROR" "MAX_AUTO_SPLITS must be numeric (got: $MAX_AUTO_SPLITS)"
+    if [[ ! "${MAX_AUTO_SPLITS}" =~ ^[0-9]+$ ]]; then
+        die "${EXIT_GENERAL_ERROR}" "MAX_AUTO_SPLITS must be numeric (got: ${MAX_AUTO_SPLITS})"
     fi
 
     # MAX_ITERATIONS must be numeric
-    if [[ ! "$MAX_ITERATIONS" =~ ^[0-9]+$ ]]; then
-        die "$EXIT_GENERAL_ERROR" "MAX_ITERATIONS must be numeric (got: $MAX_ITERATIONS)"
+    if [[ ! "${MAX_ITERATIONS}" =~ ^[0-9]+$ ]]; then
+        die "${EXIT_GENERAL_ERROR}" "MAX_ITERATIONS must be numeric (got: ${MAX_ITERATIONS})"
     fi
 
     # CLAUDE_TIMEOUT must be numeric
-    if [[ ! "$CLAUDE_TIMEOUT" =~ ^[0-9]+$ ]]; then
-        die "$EXIT_GENERAL_ERROR" "CLAUDE_TIMEOUT must be numeric (got: $CLAUDE_TIMEOUT)"
+    if [[ ! "${CLAUDE_TIMEOUT}" =~ ^[0-9]+$ ]]; then
+        die "${EXIT_GENERAL_ERROR}" "CLAUDE_TIMEOUT must be numeric (got: ${CLAUDE_TIMEOUT})"
     fi
 
     # PUSH_STRATEGY must be valid
-    case "$PUSH_STRATEGY" in
+    case "${PUSH_STRATEGY}" in
         iteration|on_complete|manual) ;;
-        *) die "$EXIT_GENERAL_ERROR" "PUSH_STRATEGY must be iteration|on_complete|manual (got: $PUSH_STRATEGY)" ;;
+        *) die "${EXIT_GENERAL_ERROR}" "PUSH_STRATEGY must be iteration|on_complete|manual (got: ${PUSH_STRATEGY})" ;;
     esac
 
     # Command security validation
     if [[ -n "${TEST_COMMAND:-}" ]]; then
-        validate_test_command "$TEST_COMMAND" "TEST_COMMAND" || \
-            die "$EXIT_INVALID_USAGE" "Security: Unsafe TEST_COMMAND rejected"
+        validate_test_command "${TEST_COMMAND}" "TEST_COMMAND" || \
+            die "${EXIT_INVALID_USAGE}" "Security: Unsafe TEST_COMMAND rejected"
     fi
 
     # Directory paths should not have trailing slashes
-    if [[ "$ISSUES_DIR" == */ ]]; then
-        die "$EXIT_GENERAL_ERROR" "ISSUES_DIR should not have trailing slash (got: $ISSUES_DIR)
+    if [[ "${ISSUES_DIR}" == */ ]]; then
+        die "${EXIT_GENERAL_ERROR}" "ISSUES_DIR should not have trailing slash (got: ${ISSUES_DIR})
 Fix: Remove trailing slash in .barfrc"
     fi
 
-    if [[ "$PLAN_DIR" == */ ]]; then
-        die "$EXIT_GENERAL_ERROR" "PLAN_DIR should not have trailing slash (got: $PLAN_DIR)
+    if [[ "${PLAN_DIR}" == */ ]]; then
+        die "${EXIT_GENERAL_ERROR}" "PLAN_DIR should not have trailing slash (got: ${PLAN_DIR})
 Fix: Remove trailing slash in .barfrc"
     fi
 
@@ -208,8 +208,8 @@ load_config() {
     local config_file="${CONFIG_FILE:-.barfrc}"
 
     # FAIL FAST: config file must exist (unless skipped for init)
-    if [[ "${BARF_SKIP_CONFIG_CHECK:-0}" != "1" && ! -f "$config_file" ]]; then
-        die "$EXIT_INVALID_USAGE" "Configuration not found: $config_file
+    if [[ "${BARF_SKIP_CONFIG_CHECK:-0}" != "1" && ! -f "${config_file}" ]]; then
+        die "${EXIT_INVALID_USAGE}" "Configuration not found: ${config_file}
 
 Barf requires a config file (default: .barfrc in current directory).
 
@@ -221,10 +221,10 @@ Or specify a custom config:
     fi
 
     # Source config file if present
-    if [[ -f "$config_file" ]]; then
+    if [[ -f "${config_file}" ]]; then
         # shellcheck source=/dev/null
-        source "$config_file"
-        log_debug "Loaded $config_file"
+        source "${config_file}"
+        log_debug "Loaded ${config_file}"
     fi
 
     # Source user config if present
@@ -261,12 +261,12 @@ get_model_for_mode() {
     local mode="$1"
     local extended="${2:-false}"
 
-    if [[ "$extended" == "true" ]]; then
+    if [[ "${extended}" == "true" ]]; then
         echo "${EXTENDED_CONTEXT_MODEL:-opus}"
         return
     fi
 
-    case "$mode" in
+    case "${mode}" in
         plan) echo "${PLAN_MODEL:-opus}" ;;
         build) echo "${BUILD_MODEL:-sonnet}" ;;
         split) echo "${SPLIT_MODEL:-sonnet}" ;;
@@ -294,7 +294,7 @@ get_model_for_mode() {
 #
 get_model_context_limit() {
     local model="$1"
-    echo "${MODEL_CONTEXT_LIMITS[$model]:-$STANDARD_MODEL_CONTEXT_LIMIT}"
+    echo "${MODEL_CONTEXT_LIMITS[${model}]:-${STANDARD_MODEL_CONTEXT_LIMIT}}"
 }
 
 # Calculate the context usage threshold for a model
@@ -319,7 +319,7 @@ get_model_context_limit() {
 get_context_threshold() {
     local model="$1"
     local limit percent
-    limit=$(get_model_context_limit "$model")
+    limit=$(get_model_context_limit "${model}")
     percent="${CONTEXT_USAGE_PERCENT}"
 
     echo $(( limit * percent / PERCENT_DIVISOR ))

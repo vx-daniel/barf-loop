@@ -56,15 +56,15 @@ declare -g ISSUE_CACHE_ENABLED="${ISSUE_CACHE_ENABLED:-1}"
 _issue_cache_key() {
     local id="$1"
     local path
-    path=$(get_issue_path "$id")
+    path=$(get_issue_path "${id}")
 
     # Include file modification time in key for freshness detection
     local mtime="0"
-    if [[ -f "$path" ]]; then
+    if [[ -f "${path}" ]]; then
         # Linux stat (GNU coreutils)
-        mtime=$(stat -c %Y "$path" 2>/dev/null) || \
+        mtime=$(stat -c %Y "${path}" 2>/dev/null) || \
         # macOS/BSD stat
-        mtime=$(stat -f %m "$path" 2>/dev/null) || \
+        mtime=$(stat -f %m "${path}" 2>/dev/null) || \
         mtime="0"
     fi
 
@@ -106,17 +106,17 @@ _issue_cache_get() {
     local id="$1"
 
     # Cache disabled?
-    if [[ "$ISSUE_CACHE_ENABLED" != "1" ]]; then
+    if [[ "${ISSUE_CACHE_ENABLED}" != "1" ]]; then
         return 1
     fi
 
     # Generate key and check if cached
     local key
-    key=$(_issue_cache_key "$id")
+    key=$(_issue_cache_key "${id}")
 
-    if [[ -n "${ISSUE_CACHE[$key]:-}" ]]; then
+    if [[ -n "${ISSUE_CACHE[${key}]:-}" ]]; then
         # Restore cached values to globals
-        eval "${ISSUE_CACHE[$key]}"
+        eval "${ISSUE_CACHE[${key}]}"
         return 0
     fi
 
@@ -153,22 +153,22 @@ _issue_cache_set() {
     local id="$1"
 
     # Cache disabled?
-    if [[ "$ISSUE_CACHE_ENABLED" != "1" ]]; then
+    if [[ "${ISSUE_CACHE_ENABLED}" != "1" ]]; then
         return 0
     fi
 
     # Generate key
     local key
-    key=$(_issue_cache_key "$id")
+    key=$(_issue_cache_key "${id}")
 
     # Serialize current state (single quotes prevent expansion)
-    ISSUE_CACHE[$key]="
-        ISSUE_ID='$ISSUE_ID'
-        ISSUE_TITLE='$ISSUE_TITLE'
-        ISSUE_STATE='$ISSUE_STATE'
-        ISSUE_PARENT='$ISSUE_PARENT'
-        ISSUE_CHILDREN='$ISSUE_CHILDREN'
-        ISSUE_SPLIT_COUNT='$ISSUE_SPLIT_COUNT'
+    ISSUE_CACHE[${key}]="
+        ISSUE_ID='${ISSUE_ID}'
+        ISSUE_TITLE='${ISSUE_TITLE}'
+        ISSUE_STATE='${ISSUE_STATE}'
+        ISSUE_PARENT='${ISSUE_PARENT}'
+        ISSUE_CHILDREN='${ISSUE_CHILDREN}'
+        ISSUE_SPLIT_COUNT='${ISSUE_SPLIT_COUNT}'
     "
 }
 
@@ -203,8 +203,8 @@ _issue_cache_invalidate() {
 
     # Remove all cache entries for this ID (any mtime)
     for key in "${!ISSUE_CACHE[@]}"; do
-        if [[ "$key" == "${id}:"* ]]; then
-            unset "ISSUE_CACHE[$key]"
+        if [[ "${key}" == "${id}:"* ]]; then
+            unset "ISSUE_CACHE[${key}]"
         fi
     done
 }
@@ -267,10 +267,10 @@ issue_parse_frontmatter() {
 
     # Extract ID from filename for cache lookup
     local id
-    id=$(basename "$file" .md | sed 's/\.working$//')
+    id=$(basename "${file}" .md | sed 's/\.working$//')
 
     # Check cache first
-    if _issue_cache_get "$id"; then
+    if _issue_cache_get "${id}"; then
         return 0
     fi
 
@@ -283,37 +283,37 @@ issue_parse_frontmatter() {
     ISSUE_SPLIT_COUNT=""
 
     while IFS= read -r line; do
-        if [[ "$line" == "---" ]]; then
-            if $in_frontmatter; then
+        if [[ "${line}" == "---" ]]; then
+            if ${in_frontmatter}; then
                 break  # End of frontmatter
             fi
             in_frontmatter=true
             continue
         fi
 
-        if $in_frontmatter && [[ "$line" =~ ^([a-z_]+)=(.*)$ ]]; then
+        if ${in_frontmatter} && [[ "${line}" =~ ^([a-z_]+)=(.*)$ ]]; then
             local key="${BASH_REMATCH[1]}"
             local value="${BASH_REMATCH[2]}"
 
-            case "$key" in
-                id) ISSUE_ID="$value" ;;
-                title) ISSUE_TITLE="$value" ;;
+            case "${key}" in
+                id) ISSUE_ID="${value}" ;;
+                title) ISSUE_TITLE="${value}" ;;
                 state)
                     # Normalize common typos/variants
-                    case "$value" in
+                    case "${value}" in
                         COMPLETE) ISSUE_STATE="COMPLETED" ;;
-                        *) ISSUE_STATE="$value" ;;
+                        *) ISSUE_STATE="${value}" ;;
                     esac
                     ;;
-                parent) ISSUE_PARENT="$value" ;;
-                children) ISSUE_CHILDREN="$value" ;;
-                split_count) ISSUE_SPLIT_COUNT="$value" ;;
+                parent) ISSUE_PARENT="${value}" ;;
+                children) ISSUE_CHILDREN="${value}" ;;
+                split_count) ISSUE_SPLIT_COUNT="${value}" ;;
             esac
         fi
-    done < "$file"
+    done < "${file}"
 
     # Cache the parsed result
-    _issue_cache_set "$id"
+    _issue_cache_set "${id}"
 }
 
 # Extract issue content (everything after frontmatter)
@@ -341,8 +341,8 @@ issue_get_content() {
     local past_frontmatter=false
 
     while IFS= read -r line; do
-        if [[ "$line" == "---" ]]; then
-            if $in_frontmatter; then
+        if [[ "${line}" == "---" ]]; then
+            if ${in_frontmatter}; then
                 past_frontmatter=true
                 continue
             fi
@@ -350,10 +350,10 @@ issue_get_content() {
             continue
         fi
 
-        if $past_frontmatter; then
-            echo "$line"
+        if ${past_frontmatter}; then
+            echo "${line}"
         fi
-    done < "$file"
+    done < "${file}"
 }
 
 # ==================== Issue Getters ====================
@@ -362,25 +362,25 @@ issue_get_content() {
 issue_exists() {
     local id="$1"
     local path
-    path=$(get_issue_path "$id")
-    [[ -f "$path" ]]
+    path=$(get_issue_path "${id}")
+    [[ -f "${path}" ]]
 }
 
 # Get issue state
 issue_get_state() {
     local id="$1"
     local path
-    path=$(get_issue_path "$id")
-    issue_parse_frontmatter "$path"
-    echo "$ISSUE_STATE"
+    path=$(get_issue_path "${id}")
+    issue_parse_frontmatter "${path}"
+    echo "${ISSUE_STATE}"
 }
 
 # Get split count
 issue_get_split_count() {
     local id="$1"
     local path
-    path=$(get_issue_path "$id")
-    issue_parse_frontmatter "$path"
+    path=$(get_issue_path "${id}")
+    issue_parse_frontmatter "${path}"
     echo "${ISSUE_SPLIT_COUNT:-0}"
 }
 
@@ -388,9 +388,9 @@ issue_get_split_count() {
 issue_increment_split_count() {
     local id="$1"
     local current
-    current=$(issue_get_split_count "$id")
+    current=$(issue_get_split_count "${id}")
     local new_count=$((current + 1))
-    issue_update_metadata "$id" "split_count" "$new_count"
+    issue_update_metadata "${id}" "split_count" "${new_count}"
 }
 
 # ==================== Issue Setters ====================
@@ -399,7 +399,7 @@ issue_increment_split_count() {
 issue_set_state() {
     local id="$1"
     local new_state="$2"
-    issue_update_metadata "$id" "state" "$new_state"
+    issue_update_metadata "${id}" "state" "${new_state}"
 }
 
 # Update a specific frontmatter field in an issue file
@@ -441,45 +441,45 @@ issue_update_metadata() {
     local key="$2"
     local value="$3"
     local path
-    path=$(get_issue_path "$id")
+    path=$(get_issue_path "${id}")
 
     local tmpfile
     tmpfile=$(mktemp)
     local frontmatter_count=0
     local found_key=false
 
-    while IFS= read -r line || [[ -n "$line" ]]; do
-        if [[ "$line" == "---" ]]; then
+    while IFS= read -r line || [[ -n "${line}" ]]; do
+        if [[ "${line}" == "---" ]]; then
             frontmatter_count=$((frontmatter_count + 1))
 
             if ((frontmatter_count == 2)); then
                 # End of frontmatter - add key if not found
-                if ! $found_key; then
-                    echo "${key}=${value}" >> "$tmpfile"
+                if ! ${found_key}; then
+                    echo "${key}=${value}" >> "${tmpfile}"
                 fi
             fi
-            echo "$line" >> "$tmpfile"
+            echo "${line}" >> "${tmpfile}"
             continue
         fi
 
         if ((frontmatter_count == 1)); then
             # Inside frontmatter
-            if [[ "$line" =~ ^${key}= ]]; then
-                echo "${key}=${value}" >> "$tmpfile"
+            if [[ "${line}" =~ ^${key}= ]]; then
+                echo "${key}=${value}" >> "${tmpfile}"
                 found_key=true
             else
-                echo "$line" >> "$tmpfile"
+                echo "${line}" >> "${tmpfile}"
             fi
         else
             # Outside frontmatter
-            echo "$line" >> "$tmpfile"
+            echo "${line}" >> "${tmpfile}"
         fi
-    done < "$path"
+    done < "${path}"
 
-    mv "$tmpfile" "$path"
+    mv "${tmpfile}" "${path}"
 
     # Invalidate cache after file modification
-    _issue_cache_invalidate "$id"
+    _issue_cache_invalidate "${id}"
 }
 
 # ==================== State Machine ====================
@@ -504,9 +504,9 @@ issue_update_metadata() {
 state_can_transition() {
     local from="$1"
     local to="$2"
-    local valid="${VALID_TRANSITIONS[$from]:-}"
+    local valid="${VALID_TRANSITIONS[${from}]:-}"
 
-    [[ " $valid " =~ " $to " ]]
+    [[ " ${valid} " =~ \ ${to}\  ]]
 }
 
 # Perform a state transition with validation
@@ -546,14 +546,14 @@ state_transition() {
     local id="$1"
     local new_state="$2"
     local current_state
-    current_state=$(issue_get_state "$id")
+    current_state=$(issue_get_state "${id}")
 
-    if ! state_can_transition "$current_state" "$new_state"; then
-        die "$EXIT_GENERAL_ERROR" "Invalid state transition: $current_state → $new_state (issue $id)"
+    if ! state_can_transition "${current_state}" "${new_state}"; then
+        die "${EXIT_GENERAL_ERROR}" "Invalid state transition: ${current_state} → ${new_state} (issue ${id})"
     fi
 
-    issue_set_state "$id" "$new_state"
-    log_info "Issue $id: $current_state → $new_state"
+    issue_set_state "${id}" "${new_state}"
+    log_info "Issue ${id}: ${current_state} → ${new_state}"
 }
 
 # ==================== Auto-Selection ====================
@@ -563,20 +563,20 @@ find_first_issue_by_state() {
     local target_state="$1"
     local issues_dir="${ISSUES_DIR:-issues}"
 
-    for file in "$issues_dir"/*.md; do
-        [[ -f "$file" ]] || continue
+    for file in "${issues_dir}"/*.md; do
+        [[ -f "${file}" ]] || continue
         # Skip locked files
-        [[ "$file" == *.working ]] && continue
+        [[ "${file}" == *.working ]] && continue
 
-        issue_parse_frontmatter "$file"
+        issue_parse_frontmatter "${file}"
 
         # Skip parents with incomplete children (prioritize leaves)
-        if [[ -n "$ISSUE_CHILDREN" && "$ISSUE_STATE" == "SPLIT" ]]; then
+        if [[ -n "${ISSUE_CHILDREN}" && "${ISSUE_STATE}" == "SPLIT" ]]; then
             continue
         fi
 
-        if [[ "$ISSUE_STATE" == "$target_state" ]]; then
-            echo "$ISSUE_ID"
+        if [[ "${ISSUE_STATE}" == "${target_state}" ]]; then
+            echo "${ISSUE_ID}"
             return 0
         fi
     done
@@ -622,7 +622,7 @@ auto_select_issue() {
 
     # Mode-specific priority order
     local states
-    if [[ "$mode" == "plan" ]]; then
+    if [[ "${mode}" == "plan" ]]; then
         # Plan mode: only select NEW issues (not yet planned)
         states="NEW"
     else
@@ -630,23 +630,23 @@ auto_select_issue() {
         states="IN_PROGRESS PLANNED NEW"
     fi
 
-    for state in $states; do
+    for state in ${states}; do
         local issue
-        if issue=$(find_first_issue_by_state "$state"); then
-            echo "$issue" 
+        if issue=$(find_first_issue_by_state "${state}"); then
+            echo "${issue}" 
             return 0
         fi
     done
 
-    if [[ "$mode" == "plan" ]]; then
-        die "$EXIT_ISSUE_NOT_FOUND" "No NEW issues to plan
+    if [[ "${mode}" == "plan" ]]; then
+        die "${EXIT_ISSUE_NOT_FOUND}" "No NEW issues to plan
 
-Check $issues_dir/ for available issues.
+Check ${issues_dir}/ for available issues.
 All issues may already be PLANNED or COMPLETED."
     else
-        die "$EXIT_ISSUE_NOT_FOUND" "No issues available to work on
+        die "${EXIT_ISSUE_NOT_FOUND}" "No issues available to work on
 
-Check $issues_dir/ for available issues.
+Check ${issues_dir}/ for available issues.
 All issues may be COMPLETED or STUCK."
     fi
 }
@@ -701,44 +701,44 @@ issue_lock() {
     local working_path="${path}.working"
     # Place locks in same directory as issues for consistency
     local lock_dir="${issues_dir%/issues}/.locks"
-    [[ "$lock_dir" == "/.locks" || "$lock_dir" == ".locks" ]] && lock_dir=".locks"
+    [[ "${lock_dir}" == "/.locks" || "${lock_dir}" == ".locks" ]] && lock_dir=".locks"
 
     # Ensure lock directory exists
-    mkdir -p "$lock_dir"
+    mkdir -p "${lock_dir}"
 
     # Atomic lock acquisition - mkdir fails if directory exists
-    if ! mkdir "$lock_dir/$id" 2>/dev/null; then
+    if ! mkdir "${lock_dir}/${id}" 2>/dev/null; then
         # Check if lock has PID info for better error message
         local lock_info=""
-        if [[ -f "$lock_dir/$id/pid" ]]; then
+        if [[ -f "${lock_dir}/${id}/pid" ]]; then
             local lock_pid
-            lock_pid=$(cat "$lock_dir/$id/pid" 2>/dev/null || echo "unknown")
+            lock_pid=$(cat "${lock_dir}/${id}/pid" 2>/dev/null || echo "unknown")
             local lock_time=""
-            if [[ -f "$lock_dir/$id/timestamp" ]]; then
-                lock_time=$(cat "$lock_dir/$id/timestamp" 2>/dev/null || echo "unknown")
+            if [[ -f "${lock_dir}/${id}/timestamp" ]]; then
+                lock_time=$(cat "${lock_dir}/${id}/timestamp" 2>/dev/null || echo "unknown")
             fi
-            lock_info=" (PID: $lock_pid, locked: $lock_time)"
+            lock_info=" (PID: ${lock_pid}, locked: ${lock_time})"
         fi
 
-        die "$EXIT_LOCK_CONFLICT" "Issue $id is already locked by another process$lock_info
+        die "${EXIT_LOCK_CONFLICT}" "Issue ${id} is already locked by another process${lock_info}
 
 If you're sure no other barf process is running:
-  rm -rf $lock_dir/$id
-  barf [plan|build] --issue=$id"
+  rm -rf ${lock_dir}/${id}
+  barf [plan|build] --issue=${id}"
     fi
 
     # Store metadata for debugging/recovery
-    echo "$$" > "$lock_dir/$id/pid"
-    date -Iseconds > "$lock_dir/$id/timestamp" 2>/dev/null || date '+%Y-%m-%dT%H:%M:%S' > "$lock_dir/$id/timestamp"
+    echo "$$" > "${lock_dir}/${id}/pid"
+    date -Iseconds > "${lock_dir}/${id}/timestamp" 2>/dev/null || date '+%Y-%m-%dT%H:%M:%S' > "${lock_dir}/${id}/timestamp"
 
     # Move file (still needed for backwards compat with get_issue_path)
-    if [[ -f "$path" ]]; then
-        mv "$path" "$working_path"
-        log_debug "Locked issue $id (PID: $$)"
+    if [[ -f "${path}" ]]; then
+        mv "${path}" "${working_path}"
+        log_debug "Locked issue ${id} (PID: $$)"
     else
         # Clean up lock if file doesn't exist
-        rm -rf "$lock_dir/$id"
-        die "$EXIT_ISSUE_NOT_FOUND" "Issue $id not found at $path"
+        rm -rf "${lock_dir:?}/${id:?}"
+        die "${EXIT_ISSUE_NOT_FOUND}" "Issue ${id} not found at ${path}"
     fi
 }
 
@@ -774,15 +774,15 @@ issue_unlock() {
     local working_path="${path}.working"
     # Place locks in same directory as issues for consistency
     local lock_dir="${issues_dir%/issues}/.locks"
-    [[ "$lock_dir" == "/.locks" || "$lock_dir" == ".locks" ]] && lock_dir=".locks"
+    [[ "${lock_dir}" == "/.locks" || "${lock_dir}" == ".locks" ]] && lock_dir=".locks"
 
-    if [[ -f "$working_path" ]]; then
-        mv "$working_path" "$path"
-        log_debug "Unlocked issue $id"
+    if [[ -f "${working_path}" ]]; then
+        mv "${working_path}" "${path}"
+        log_debug "Unlocked issue ${id}"
     fi
 
     # Remove lock directory (both old and new format)
-    rm -rf "$lock_dir/$id" 2>/dev/null || true
+    rm -rf "${lock_dir:?}/${id:?}" 2>/dev/null || true
 }
 
 # Check if issue is locked
@@ -792,10 +792,10 @@ issue_is_locked() {
     local path="${issues_dir}/${id}.md"
     # Place locks in same directory as issues for consistency
     local lock_dir="${issues_dir%/issues}/.locks"
-    [[ "$lock_dir" == "/.locks" || "$lock_dir" == ".locks" ]] && lock_dir=".locks"
+    [[ "${lock_dir}" == "/.locks" || "${lock_dir}" == ".locks" ]] && lock_dir=".locks"
 
     # Check new lock directory first, then fallback to .working file
-    [[ -d "$lock_dir/$id" ]] || [[ -f "${path}.working" ]]
+    [[ -d "${lock_dir}/${id}" ]] || [[ -f "${path}.working" ]]
 }
 
 # Check if lock is stale (process no longer running)
@@ -804,21 +804,21 @@ issue_lock_is_stale() {
     local issues_dir="${ISSUES_DIR:-issues}"
     # Place locks in same directory as issues for consistency
     local lock_dir="${issues_dir%/issues}/.locks"
-    [[ "$lock_dir" == "/.locks" || "$lock_dir" == ".locks" ]] && lock_dir=".locks"
+    [[ "${lock_dir}" == "/.locks" || "${lock_dir}" == ".locks" ]] && lock_dir=".locks"
 
     # No lock directory means not locked
-    if [[ ! -d "$lock_dir/$id" ]]; then
+    if [[ ! -d "${lock_dir}/${id}" ]]; then
         return 1  # Not stale (not locked)
     fi
 
     # Read PID from lock
-    if [[ -f "$lock_dir/$id/pid" ]]; then
+    if [[ -f "${lock_dir}/${id}/pid" ]]; then
         local pid
-        pid=$(cat "$lock_dir/$id/pid" 2>/dev/null)
+        pid=$(cat "${lock_dir}/${id}/pid" 2>/dev/null)
 
         # Check if process still running
-        if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
-            log_warn "Lock for issue $id is stale (PID $pid not running)"
+        if [[ -n "${pid}" ]] && ! kill -0 "${pid}" 2>/dev/null; then
+            log_warn "Lock for issue ${id} is stale (PID ${pid} not running)"
             return 0  # Stale
         fi
     fi
@@ -832,13 +832,13 @@ issue_lock_clean() {
     local issues_dir="${ISSUES_DIR:-issues}"
     # Place locks in same directory as issues for consistency
     local lock_dir="${issues_dir%/issues}/.locks"
-    [[ "$lock_dir" == "/.locks" || "$lock_dir" == ".locks" ]] && lock_dir=".locks"
+    [[ "${lock_dir}" == "/.locks" || "${lock_dir}" == ".locks" ]] && lock_dir=".locks"
 
-    if issue_lock_is_stale "$id"; then
+    if issue_lock_is_stale "${id}"; then
         local pid
-        pid=$(cat "$lock_dir/$id/pid" 2>/dev/null || echo "unknown")
-        warn "Cleaning up stale lock for issue $id (PID: $pid)"
-        rm -rf "$lock_dir/$id"
+        pid=$(cat "${lock_dir}/${id}/pid" 2>/dev/null || echo "unknown")
+        warn "Cleaning up stale lock for issue ${id} (PID: ${pid})"
+        rm -rf "${lock_dir:?}/${id:?}"
 
         # Restore file if .working exists
         if [[ -f "${issues_dir}/${id}.md.working" ]]; then
@@ -858,25 +858,25 @@ issue_lock_clean() {
 issue_is_complete() {
     local id="$1"
     local state
-    state=$(issue_get_state "$id")
+    state=$(issue_get_state "${id}")
 
-    if [[ "$state" == "COMPLETED" ]]; then
+    if [[ "${state}" == "COMPLETED" ]]; then
         return 0
     fi
 
     # For SPLIT issues, check if all children are complete
-    if [[ "$state" == "SPLIT" ]]; then
+    if [[ "${state}" == "SPLIT" ]]; then
         local path
-        path=$(get_issue_path "$id")
-        issue_parse_frontmatter "$path"
+        path=$(get_issue_path "${id}")
+        issue_parse_frontmatter "${path}"
 
-        if [[ -z "$ISSUE_CHILDREN" ]]; then
+        if [[ -z "${ISSUE_CHILDREN}" ]]; then
             return 1
         fi
 
-        IFS=',' read -ra children <<< "$ISSUE_CHILDREN"
+        IFS=',' read -ra children <<< "${ISSUE_CHILDREN}"
         for child in "${children[@]}"; do
-            if ! issue_is_complete "$child"; then
+            if ! issue_is_complete "${child}"; then
                 return 1
             fi
         done
@@ -892,18 +892,18 @@ issue_is_complete() {
 issue_check_acceptance_criteria() {
     local id="$1"
     local path
-    path=$(get_issue_path "$id")
+    path=$(get_issue_path "${id}")
 
     # Handle locked files
     [[ -f "${path}.working" ]] && path="${path}.working"
 
-    if [[ ! -f "$path" ]]; then
-        log_debug "Issue file not found: $path"
+    if [[ ! -f "${path}" ]]; then
+        log_debug "Issue file not found: ${path}"
         return 0  # Can't verify, don't block
     fi
 
     local content
-    content=$(issue_get_content "$path")
+    content=$(issue_get_content "${path}")
 
     local in_criteria=false
     local unchecked=0
@@ -911,38 +911,38 @@ issue_check_acceptance_criteria() {
 
     while IFS= read -r line; do
         # Start of acceptance criteria section
-        if [[ "$line" =~ ^##[[:space:]]*Acceptance[[:space:]]*Criteria ]]; then
+        if [[ "${line}" =~ ^##[[:space:]]*Acceptance[[:space:]]*Criteria ]]; then
             in_criteria=true
             continue
         fi
 
         # Stop at next section header
-        if $in_criteria && [[ "$line" =~ ^## ]]; then
+        if ${in_criteria} && [[ "${line}" =~ ^## ]]; then
             break
         fi
 
         # Count checkboxes in acceptance criteria section
-        if $in_criteria; then
-            if [[ "$line" =~ ^[[:space:]]*-[[:space:]]*\[[[:space:]]\] ]]; then
+        if ${in_criteria}; then
+            if [[ "${line}" =~ ^[[:space:]]*-[[:space:]]*\[[[:space:]]\] ]]; then
                 ((unchecked++))
-            elif [[ "$line" =~ ^[[:space:]]*-[[:space:]]*\[[xX]\] ]]; then
+            elif [[ "${line}" =~ ^[[:space:]]*-[[:space:]]*\[[xX]\] ]]; then
                 ((checked++))
             fi
         fi
-    done <<< "$content"
+    done <<< "${content}"
 
     # If no checkboxes found, can't verify (return success to avoid blocking)
     if [[ $((checked + unchecked)) -eq 0 ]]; then
-        log_debug "No acceptance criteria checkboxes found in issue $id"
+        log_debug "No acceptance criteria checkboxes found in issue ${id}"
         return 0
     fi
 
     # All checked?
-    if [[ $unchecked -eq 0 ]]; then
-        log_info "All $checked acceptance criteria met for issue $id"
+    if [[ ${unchecked} -eq 0 ]]; then
+        log_info "All ${checked} acceptance criteria met for issue ${id}"
         return 0
     else
-        log_debug "Unchecked criteria: $unchecked (checked: $checked) for issue $id"
+        log_debug "Unchecked criteria: ${unchecked} (checked: ${checked}) for issue ${id}"
         return 1
     fi
 }
@@ -954,7 +954,7 @@ issue_mark_stuck() {
     local id="$1"
     local reason="$2"
     local path
-    path=$(get_issue_path "$id")
+    path=$(get_issue_path "${id}")
 
     # Handle locked files
     if [[ -f "${path}.working" ]]; then
@@ -962,18 +962,20 @@ issue_mark_stuck() {
     fi
 
     # Update state
-    issue_set_state "$id" "STUCK"
+    issue_set_state "${id}" "STUCK"
 
     # Append reason to progress notes
     local timestamp
     timestamp=$(date '+%Y-%m-%d %H:%M:%S')
 
-    echo "" >> "$path"
-    echo "## Progress Notes" >> "$path"
-    echo "" >> "$path"
-    echo "**[$timestamp] STUCK:** $reason" >> "$path"
+    {
+        echo ""
+        echo "## Progress Notes"
+        echo ""
+        echo "**[${timestamp}] STUCK:** ${reason}"
+    } >> "${path}"
 
-    log_warn "Issue $id marked STUCK: $reason"
+    log_warn "Issue ${id} marked STUCK: ${reason}"
 }
 
 # ==================== Load Issue ====================
@@ -982,16 +984,16 @@ issue_mark_stuck() {
 issue_load() {
     local id="$1"
     local path
-    path=$(get_issue_path "$id")
+    path=$(get_issue_path "${id}")
 
     # Handle locked files
     if [[ -f "${path}.working" ]]; then
         path="${path}.working"
     fi
 
-    if [[ ! -f "$path" ]]; then
-        die "$EXIT_ISSUE_NOT_FOUND" "Issue $id not found at $path"
+    if [[ ! -f "${path}" ]]; then
+        die "${EXIT_ISSUE_NOT_FOUND}" "Issue ${id} not found at ${path}"
     fi
 
-    issue_parse_frontmatter "$path"
+    issue_parse_frontmatter "${path}"
 }

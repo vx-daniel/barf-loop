@@ -31,7 +31,7 @@ fi
 #   Version string to stdout
 #
 show_version() {
-    echo "barf $BARF_VERSION"
+    echo "barf ${BARF_VERSION}"
 }
 
 # Show main help
@@ -95,7 +95,7 @@ EOF
 show_command_help() {
     local mode="$1"
 
-    case "$mode" in
+    case "${mode}" in
         plan)
             cat <<EOF
 ${BOLD}barf plan${RESET} - Plan implementation for an issue
@@ -233,12 +233,12 @@ iteration_header() {
 
     echo ""
     echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-    if [[ -n "$issue_title" ]]; then
-        echo -e "🔨 ${BOLD}Issue $issue_id: $issue_title${RESET}"
-        echo -e "Mode: $mode | Model: $model | Iteration: $iteration"
+    if [[ -n "${issue_title}" ]]; then
+        echo -e "🔨 ${BOLD}Issue ${issue_id}: ${issue_title}${RESET}"
+        echo -e "Mode: ${mode} | Model: ${model} | Iteration: ${iteration}"
     else
-        echo -e "🔨 ${BOLD}ITERATION $iteration${RESET} - Issue $issue_id"
-        echo -e "Mode: $mode | Model: $model"
+        echo -e "🔨 ${BOLD}ITERATION ${iteration}${RESET} - Issue ${issue_id}"
+        echo -e "Mode: ${mode} | Model: ${model}"
     fi
     echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
     echo ""
@@ -257,7 +257,7 @@ iteration_header() {
 #
 spinner() {
     local message="$1"
-    echo -en "⏳ $message... "
+    echo -en "⏳ ${message}... "
 }
 
 # Spinner done
@@ -287,7 +287,7 @@ spinner_done() {
 #
 spinner_fail() {
     local message="${1:-Failed}"
-    echo -e "${RED}✗${RESET} $message"
+    echo -e "${RED}✗${RESET} ${message}"
 }
 
 # Completion summary
@@ -307,7 +307,7 @@ completion_summary() {
 
     echo ""
     echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
-    echo -e "${GREEN}✅ Issue $issue_id completed in $iterations iteration(s)${RESET}"
+    echo -e "${GREEN}✅ Issue ${issue_id} completed in ${iterations} iteration(s)${RESET}"
     echo -e "${BOLD}━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━${RESET}"
     echo ""
 }

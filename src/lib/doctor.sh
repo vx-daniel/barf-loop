@@ -34,7 +34,7 @@ run_health_check() {
     if ((BASH_VERSINFO[0] >= 4)); then
         echo "✓ $(bash --version | head -1)"
     else
-        echo "✗ Bash 4.0+ required (found: $BASH_VERSION)"
+        echo "✗ Bash 4.0+ required (found: ${BASH_VERSION})"
         ((errors++))
     fi
 
@@ -42,8 +42,8 @@ run_health_check() {
     echo -n "Checking dependencies... "
     local missing=()
     for cmd in claude jq; do
-        if ! command -v "$cmd" &>/dev/null; then
-            missing+=("$cmd")
+        if ! command -v "${cmd}" &>/dev/null; then
+            missing+=("${cmd}")
         fi
     done
 
@@ -81,8 +81,8 @@ run_health_check() {
     echo -n "Checking directories... "
     local missing_dirs=()
     for dir in "${ISSUES_DIR:-issues}" "${PLAN_DIR:-plans}" ".logs"; do
-        if [[ ! -d "$dir" ]]; then
-            missing_dirs+=("$dir")
+        if [[ ! -d "${dir}" ]]; then
+            missing_dirs+=("${dir}")
         fi
     done
 
@@ -96,15 +96,15 @@ run_health_check() {
     # Check log file size
     echo -n "Checking log file... "
     local log_file="${LOG_FILE:-.logs/barf.log}"
-    if [[ -f "$log_file" ]]; then
+    if [[ -f "${log_file}" ]]; then
         local size
-        size=$(du -h "$log_file" 2>/dev/null | cut -f1)
-        echo "✓ Size: $size"
+        size=$(du -h "${log_file}" 2>/dev/null | cut -f1)
+        echo "✓ Size: ${size}"
 
         # Warn if large
         local bytes
-        bytes=$(stat -c%s "$log_file" 2>/dev/null || stat -f%z "$log_file" 2>/dev/null || echo 0)
-        if [[ $bytes -gt "$MAX_LOG_FILE_SIZE_BYTES" ]]; then  # 50MB
+        bytes=$(stat -c%s "${log_file}" 2>/dev/null || stat -f%z "${log_file}" 2>/dev/null || echo 0)
+        if [[ ${bytes} -gt "${MAX_LOG_FILE_SIZE_BYTES}" ]]; then  # 50MB
             echo "  ⚠ Log file is large (>50MB). Consider rotation settings."
             ((warnings++))
         fi
@@ -119,10 +119,10 @@ run_health_check() {
         working_files=$(find "${ISSUES_DIR:-issues}" -name "*.md" 2>/dev/null | wc -l | tr -d ' ')
     fi
 
-    if [[ $working_files -eq 0 ]]; then
+    if [[ ${working_files} -eq 0 ]]; then
         echo "✓ No incomplete work"
     else
-        echo "⚠ Found $working_files  file(s)"
+        echo "⚠ Found ${working_files}  file(s)"
         echo "  Issue may be mid-update. Run barf to recover."
         ((warnings++))
     fi
@@ -130,14 +130,14 @@ run_health_check() {
     # Summary
     echo ""
     echo "=== Summary ==="
-    if [[ $errors -eq 0 && $warnings -eq 0 ]]; then
+    if [[ ${errors} -eq 0 && ${warnings} -eq 0 ]]; then
         echo "✓ All checks passed"
         return 0
-    elif [[ $errors -eq 0 ]]; then
-        echo "⚠ $warnings warning(s)"
+    elif [[ ${errors} -eq 0 ]]; then
+        echo "⚠ ${warnings} warning(s)"
         return 0
     else
-        echo "✗ $errors error(s), $warnings warning(s)"
+        echo "✗ ${errors} error(s), ${warnings} warning(s)"
         return 1
     fi
 }

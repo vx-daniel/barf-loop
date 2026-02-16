@@ -33,20 +33,20 @@ render_progress_bar() {
 
     # Clamp to 0-100
     (( percent < 0 )) && percent=0
-    (( percent > MAX_PERCENT_VALUE )) && percent="$MAX_PERCENT_VALUE"
+    (( percent > MAX_PERCENT_VALUE )) && percent="${MAX_PERCENT_VALUE}"
 
     local filled=$(( width * percent / PERCENT_DIVISOR ))
     local empty=$(( width - filled ))
 
     local bar=""
     for ((i = 0; i < filled; i++)); do
-        bar+="$PROGRESS_FILLED"
+        bar+="${PROGRESS_FILLED}"
     done
     for ((i = 0; i < empty; i++)); do
-        bar+="$PROGRESS_EMPTY"
+        bar+="${PROGRESS_EMPTY}"
     done
 
-    echo "$bar"
+    echo "${bar}"
 }
 
 # Count issues by state
@@ -76,25 +76,25 @@ count_issues_by_state() {
     old_nullglob=$(shopt -p nullglob || true)
     shopt -s nullglob
 
-    for file in "$issues_dir"/*.md; do
-        [[ -f "$file" ]] || continue
+    for file in "${issues_dir}"/*.md; do
+        [[ -f "${file}" ]] || continue
         # Skip template
-        [[ "$(basename "$file")" == "TEMPLATE.md" ]] && continue
+        [[ "$(basename "${file}")" == "TEMPLATE.md" ]] && continue
 
         # Parse state from frontmatter
         local state=""
         while IFS= read -r line; do
-            if [[ "$line" =~ ^state=(.*)$ ]]; then
+            if [[ "${line}" =~ ^state=(.*)$ ]]; then
                 state="${BASH_REMATCH[1]}"
                 break
             fi
-        done < "$file"
+        done < "${file}"
 
-        [[ "$state" == "$target_state" ]] && count=$((count + 1))
+        [[ "${state}" == "${target_state}" ]] && count=$((count + 1))
     done
 
-    eval "$old_nullglob"
-    echo "$count"
+    eval "${old_nullglob}"
+    echo "${count}"
 }
 
 # Count total issues (excluding template)
@@ -118,14 +118,14 @@ count_total_issues() {
     old_nullglob=$(shopt -p nullglob || true)
     shopt -s nullglob
 
-    for file in "$issues_dir"/*.md; do
-        [[ -f "$file" ]] || continue
-        [[ "$(basename "$file")" == "TEMPLATE.md" ]] && continue
+    for file in "${issues_dir}"/*.md; do
+        [[ -f "${file}" ]] || continue
+        [[ "$(basename "${file}")" == "TEMPLATE.md" ]] && continue
         count=$((count + 1))
     done
 
-    eval "$old_nullglob"
-    echo "$count"
+    eval "${old_nullglob}"
+    echo "${count}"
 }
 
 # Calculate overall progress percentage
@@ -146,7 +146,7 @@ calculate_progress() {
     local total
     total=$(count_total_issues)
 
-    if [[ "$total" -eq 0 ]]; then
+    if [[ "${total}" -eq 0 ]]; then
         echo "0"
         return
     fi
@@ -186,27 +186,27 @@ generate_progress_md() {
     percent=$(calculate_progress)
 
     local bar
-    bar=$(render_progress_bar "$percent" 20)
+    bar=$(render_progress_bar "${percent}" 20)
 
-    cat > "$progress_file" <<EOF
+    cat > "${progress_file}" <<EOF
 # Progress Dashboard
 
 ## Overall Progress
 
-$bar $percent%
+${bar} ${percent}%
 
-**$completed / $total** issues completed
+**${completed} / ${total}** issues completed
 
 ## Status Breakdown
 
 | State | Count |
 |-------|-------|
-| NEW | $new |
-| PLANNED | $planned |
-| IN_PROGRESS | $in_progress |
-| STUCK | $stuck |
-| SPLIT | $split |
-| COMPLETED | $completed |
+| NEW | ${new} |
+| PLANNED | ${planned} |
+| IN_PROGRESS | ${in_progress} |
+| STUCK | ${stuck} |
+| SPLIT | ${split} |
+| COMPLETED | ${completed} |
 
 ## Issues
 
@@ -220,31 +220,31 @@ EOF
     # Collect issues into array for sorting
     declare -a issues=()
 
-    for file in "$issues_dir"/*.md; do
-        [[ -f "$file" ]] || continue
-        [[ "$(basename "$file")" == "TEMPLATE.md" ]] && continue
+    for file in "${issues_dir}"/*.md; do
+        [[ -f "${file}" ]] || continue
+        [[ "$(basename "${file}")" == "TEMPLATE.md" ]] && continue
 
         local id="" title="" state=""
         while IFS= read -r line; do
-            [[ "$line" == "---" ]] && continue
-            if [[ "$line" =~ ^id=(.*)$ ]]; then
+            [[ "${line}" == "---" ]] && continue
+            if [[ "${line}" =~ ^id=(.*)$ ]]; then
                 id="${BASH_REMATCH[1]}"
-            elif [[ "$line" =~ ^title=(.*)$ ]]; then
+            elif [[ "${line}" =~ ^title=(.*)$ ]]; then
                 title="${BASH_REMATCH[1]}"
-            elif [[ "$line" =~ ^state=(.*)$ ]]; then
+            elif [[ "${line}" =~ ^state=(.*)$ ]]; then
                 state="${BASH_REMATCH[1]}"
             fi
             # Stop after frontmatter
-            [[ -n "$id" && -n "$title" && -n "$state" ]] && break
-        done < "$file"
+            [[ -n "${id}" && -n "${title}" && -n "${state}" ]] && break
+        done < "${file}"
 
         # Skip issues with missing fields
-        [[ -z "$id" || -z "$title" || -z "$state" ]] && continue
+        [[ -z "${id}" || -z "${title}" || -z "${state}" ]] && continue
 
         # Store as "sortkey|id|state|title"
         # Sort key handles split issues: 001 -> "001.0", 001-1 -> "001.1"
         local sort_key
-        if [[ "$id" =~ ^([0-9]+)-([0-9]+)$ ]]; then
+        if [[ "${id}" =~ ^([0-9]+)-([0-9]+)$ ]]; then
             # Split child: 001-1 -> sort as 001.1
             sort_key="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}"
         else
@@ -257,10 +257,10 @@ EOF
 
     # Sort numerically by sort key, then output
     printf '%s\n' "${issues[@]}" | sort -t'|' -k1,1V | while IFS='|' read -r sort_key id state title; do
-        echo "- **$id** [$state] $title" >> "$progress_file"
+        echo "- **${id}** [${state}] ${title}" >> "${progress_file}"
     done
 
-    eval "$old_nullglob"
+    eval "${old_nullglob}"
 }
 
 # Show status in markdown format
@@ -295,16 +295,16 @@ show_status_text() {
     total=$(count_total_issues)
     completed=$(count_issues_by_state "COMPLETED")
     percent=$(calculate_progress)
-    bar=$(render_progress_bar "$percent" 20)
+    bar=$(render_progress_bar "${percent}" 20)
 
-    echo "Progress: $bar $percent%"
-    echo "Completed: $completed / $total"
+    echo "Progress: ${bar} ${percent}%"
+    echo "Completed: ${completed} / ${total}"
     echo ""
     echo "NEW:         $(count_issues_by_state "NEW")"
     echo "PLANNED:     $(count_issues_by_state "PLANNED")"
     echo "IN_PROGRESS: $(count_issues_by_state "IN_PROGRESS")"
     echo "STUCK:       $(count_issues_by_state "STUCK")"
-    echo "COMPLETED:   $completed"
+    echo "COMPLETED:   ${completed}"
 }
 
 # Show status in JSON format
@@ -332,15 +332,15 @@ show_status_json() {
 
     cat <<EOF
 {
-  "total_issues": $total,
-  "progress_percent": $percent,
+  "total_issues": ${total},
+  "progress_percent": ${percent},
   "counts": {
-    "NEW": $new,
-    "PLANNED": $planned,
-    "IN_PROGRESS": $in_progress,
-    "STUCK": $stuck,
-    "SPLIT": $split,
-    "COMPLETED": $completed
+    "NEW": ${new},
+    "PLANNED": ${planned},
+    "IN_PROGRESS": ${in_progress},
+    "STUCK": ${stuck},
+    "SPLIT": ${split},
+    "COMPLETED": ${completed}
   }
 }
 EOF

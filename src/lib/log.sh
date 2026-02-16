@@ -23,29 +23,29 @@ LOG_FILE="${LOG_FILE:-.logs/barf.log}"
 #   - Creates new empty log file
 #
 rotate_log_if_needed() {
-    local log_file="${1:-$LOG_FILE}"
+    local log_file="${1:-${LOG_FILE}}"
     local max_size="${MAX_LOG_SIZE:-10485760}"
     local max_files="${MAX_LOG_FILES:-10}"
 
-    [[ -f "$log_file" ]] || return 0
+    [[ -f "${log_file}" ]] || return 0
 
     local file_size
-    file_size=$(stat -c%s "$log_file" 2>/dev/null || stat -f%z "$log_file" 2>/dev/null || echo 0)
+    file_size=$(stat -c%s "${log_file}" 2>/dev/null || stat -f%z "${log_file}" 2>/dev/null || echo 0)
 
-    [[ $file_size -lt $max_size ]] && return 0
+    [[ ${file_size} -lt ${max_size} ]] && return 0
 
     # Rotate: remove oldest, shift others
     local oldest="${log_file}.${max_files}"
-    [[ -f "$oldest" ]] && rm "$oldest"
+    [[ -f "${oldest}" ]] && rm "${oldest}"
 
     for ((i=max_files-1; i>=1; i--)); do
         local current="${log_file}.${i}"
         local next="${log_file}.$((i+1))"
-        [[ -f "$current" ]] && mv "$current" "$next"
+        [[ -f "${current}" ]] && mv "${current}" "${next}"
     done
 
-    mv "$log_file" "${log_file}.1"
-    touch "$log_file"
+    mv "${log_file}" "${log_file}.1"
+    touch "${log_file}"
 }
 
 # Log levels (associative array)
@@ -82,26 +82,26 @@ log() {
     shift
     local message="$*"
 
-    local current_level="${LOG_LEVELS[$LOG_LEVEL]:-1}"
-    local target_level="${LOG_LEVELS[$level]:-1}"
+    local current_level="${LOG_LEVELS[${LOG_LEVEL}]:-1}"
+    local target_level="${LOG_LEVELS[${level}]:-1}"
 
     # Skip if below current log level
     (( target_level >= current_level )) || return 0
 
     local timestamp
     timestamp=$(date '+%Y-%m-%d %H:%M:%S')
-    local formatted="[$timestamp] [$level] $message"
+    local formatted="[${timestamp}] [${level}] ${message}"
 
     # Ensure log directory exists
     local log_dir
-    log_dir=$(dirname "$LOG_FILE")
-    [[ -d "$log_dir" ]] || mkdir -p "$log_dir"
+    log_dir=$(dirname "${LOG_FILE}")
+    [[ -d "${log_dir}" ]] || mkdir -p "${log_dir}"
 
     # Write to log file
-    echo "$formatted" >> "$LOG_FILE"
+    echo "${formatted}" >> "${LOG_FILE}"
 
     # ERROR also goes to stderr
-    [[ "$level" == "ERROR" ]] && echo "$formatted" >&2
+    [[ "${level}" == "ERROR" ]] && echo "${formatted}" >&2
 
     return 0
 }

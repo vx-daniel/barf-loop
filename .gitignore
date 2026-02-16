@@ -1,6 +1,7 @@
 # Logs and locks
-.logs/*
+.logs/
 .locks/
+.logs/barf.log
 
 # Coverage reports
 coverage/

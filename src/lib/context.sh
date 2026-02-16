@@ -12,7 +12,7 @@ context_parse_usage() {
     local log_file="$1"
 
     # Handle empty or missing file
-    if [[ ! -s "$log_file" ]]; then
+    if [[ ! -s "${log_file}" ]]; then
         echo "0"
         return
     fi
@@ -30,7 +30,7 @@ context_parse_usage() {
           else .message.usage
             | ((.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0))
           end
-    ' "$log_file" 2>/dev/null || echo "0")
+    ' "${log_file}" 2>/dev/null || echo "0")
 
     echo "${result:-0}"
 }
@@ -54,15 +54,15 @@ _context_spinner_loop() {
     local context_file="$2"
     local tool_file="${context_file}.tool"
 
-    while [[ -f "$context_file" ]]; do
-        if [[ -s "$context_file" ]]; then
+    while [[ -f "${context_file}" ]]; do
+        if [[ -s "${context_file}" ]]; then
             local current tool_name
-            current=$(cat "$context_file" 2>/dev/null || echo "0")
-            tool_name=$(cat "$tool_file" 2>/dev/null || echo "")
+            current=$(cat "${context_file}" 2>/dev/null || echo "0")
+            tool_name=$(cat "${tool_file}" 2>/dev/null || echo "")
 
             # Defensive: validate current is numeric before comparison
-            if [[ "$current" =~ ^[0-9]+$ && "$current" -gt 0 ]]; then
-                context_display_update "$current" "$model" "$tool_name"
+            if [[ "${current}" =~ ^[0-9]+$ && "${current}" -gt 0 ]]; then
+                context_display_update "${current}" "${model}" "${tool_name}"
             fi
         fi
         sleep 0.1  # 100ms refresh rate for smooth spinner animation
@@ -84,25 +84,27 @@ context_monitor_stream() {
     local context_file tool_file
     context_file=$(mktemp)
     tool_file="${context_file}.tool"
-    trap "rm -f '$context_file' '$tool_file'" EXIT
+    # Intentional: capture temp paths at definition time
+    # shellcheck disable=SC2064
+    trap "rm -f '${context_file}' '${tool_file}'" EXIT
 
     # Initialize tool file
-    echo "" > "$tool_file"
+    echo "" > "${tool_file}"
 
     # Start background spinner animation (only if TTY)
     local spinner_pid=""
     if [[ -t 2 ]]; then
-        _context_spinner_loop "$model" "$context_file" &
+        _context_spinner_loop "${model}" "${context_file}" &
         spinner_pid=$!
     fi
 
     while IFS= read -r line; do
         # Pass through all lines to stdout (for tee/logging)
-        echo "$line"
+        echo "${line}"
 
         # Try to parse usage from this line
         local current_context
-        current_context=$(echo "$line" | jq -r '
+        current_context=$(echo "${line}" | jq -r '
             select(
                 (.parent_tool_use_id == null or .parent_tool_use_id == "null")
                 and .message.usage
@@ -113,7 +115,7 @@ context_monitor_stream() {
 
         # Extract tool name from assistant messages (tool_use blocks)
         local tool_name
-        tool_name=$(echo "$line" | jq -r '
+        tool_name=$(echo "${line}" | jq -r '
             select(.type == "assistant" and .message.content != null)
             | .message.content[]?
             | select(.type == "tool_use")
@@ -121,32 +123,32 @@ context_monitor_stream() {
         ' 2>/dev/null | head -1 || echo "")
 
         # Update current tool name if found
-        if [[ -n "$tool_name" ]]; then
-            current_tool="$tool_name"
-            echo "$current_tool" > "$tool_file"
+        if [[ -n "${tool_name}" ]]; then
+            current_tool="${tool_name}"
+            echo "${current_tool}" > "${tool_file}"
         fi
 
         # Update context value for spinner process
-        if [[ -n "$current_context" && "$current_context" -gt "$last_context" ]]; then
-            last_context="$current_context"
-            echo "$last_context" > "$context_file"
+        if [[ -n "${current_context}" && "${current_context}" -gt "${last_context}" ]]; then
+            last_context="${current_context}"
+            echo "${last_context}" > "${context_file}"
 
             # Check for threshold overflow in real-time
-            if [[ "$overflow_detected" == false ]]; then
+            if [[ "${overflow_detected}" == false ]]; then
                 local threshold
-                threshold=$(get_context_threshold "$model")
+                threshold=$(get_context_threshold "${model}")
 
-                if [[ "$last_context" -ge "$threshold" ]]; then
+                if [[ "${last_context}" -ge "${threshold}" ]]; then
                     overflow_detected=true
 
                     # Interrupt Claude if PID available
-                    if [[ -n "$claude_pid_file" && -f "$claude_pid_file" ]]; then
+                    if [[ -n "${claude_pid_file}" && -f "${claude_pid_file}" ]]; then
                         local claude_pid
-                        claude_pid=$(cat "$claude_pid_file" 2>/dev/null || echo "")
+                        claude_pid=$(cat "${claude_pid_file}" 2>/dev/null || echo "")
 
-                        if [[ -n "$claude_pid" ]] && kill -0 "$claude_pid" 2>/dev/null; then
+                        if [[ -n "${claude_pid}" ]] && kill -0 "${claude_pid}" 2>/dev/null; then
                             # Send SIGTERM for clean shutdown
-                            kill -TERM "$claude_pid" 2>/dev/null || true
+                            kill -TERM "${claude_pid}" 2>/dev/null || true
                         fi
                     fi
                 fi
@@ -155,13 +157,13 @@ context_monitor_stream() {
     done
 
     # Cleanup: stop spinner and remove temp files
-    if [[ -n "$spinner_pid" ]]; then
-        rm -f "$context_file" "$tool_file"
-        wait "$spinner_pid" 2>/dev/null || true
+    if [[ -n "${spinner_pid}" ]]; then
+        rm -f "${context_file}" "${tool_file}"
+        wait "${spinner_pid}" 2>/dev/null || true
     fi
 
     # Return overflow status
-    if [[ "$overflow_detected" == true ]]; then
+    if [[ "${overflow_detected}" == true ]]; then
         return 1
     fi
     return 0
@@ -192,8 +194,8 @@ context_display_update() {
     if [[ -t 2 ]]; then
         local status
         # Defensive: suppress errors from context_status_line to prevent silent exit
-        if status=$(context_status_line "$current" "$model" "$tool_name" 2>/dev/null); then
-            printf "\r%s" "$status" >&2
+        if status=$(context_status_line "${current}" "${model}" "${tool_name}" 2>/dev/null); then
+            printf "\r%s" "${status}" >&2
         fi
         # On failure, silently skip update (spinner continues)
     fi
@@ -224,9 +226,9 @@ context_check_overflow() {
     local model="$2"
 
     local threshold
-    threshold=$(get_context_threshold "$model")
+    threshold=$(get_context_threshold "${model}")
 
-    if [[ "$current" -ge "$threshold" ]]; then
+    if [[ "${current}" -ge "${threshold}" ]]; then
         return 1
     fi
     return 0
@@ -237,13 +239,13 @@ context_check_overflow() {
 # Usage: context_should_split <issue_id>
 context_should_split() {
     local issue_id="$1"
-    local max_splits="${MAX_AUTO_SPLITS:-$DEFAULT_MAX_AUTO_SPLITS}"
+    local max_splits="${MAX_AUTO_SPLITS:-${DEFAULT_MAX_AUTO_SPLITS}}"
 
     # Load issue to get current split count
-    issue_load "$issue_id"
+    issue_load "${issue_id}"
     local current_splits="${ISSUE_SPLIT_COUNT:-0}"
 
-    if [[ "$current_splits" -ge "$max_splits" ]]; then
+    if [[ "${current_splits}" -ge "${max_splits}" ]]; then
         return 1
     fi
     return 0
@@ -255,9 +257,9 @@ context_should_split() {
 context_handle_overflow() {
     local issue_id="$1"
 
-    if context_should_split "$issue_id"; then
+    if context_should_split "${issue_id}"; then
         # Increment split count
-        issue_increment_split_count "$issue_id"
+        issue_increment_split_count "${issue_id}"
         echo "split"
     else
         echo "escalate"
@@ -287,13 +289,13 @@ context_get_usage_percent() {
     local model="$2"
 
     # Defensive: validate current is numeric
-    [[ -z "$current" || ! "$current" =~ ^[0-9]+$ ]] && { echo "0"; return; }
+    [[ -z "${current}" || ! "${current}" =~ ^[0-9]+$ ]] && { echo "0"; return; }
 
     local limit
-    limit=$(get_model_context_limit "$model" 2>/dev/null) || limit=200000
+    limit=$(get_model_context_limit "${model}" 2>/dev/null) || limit=200000
 
     # Guard against division by zero
-    if [[ -z "$limit" || "$limit" -eq 0 ]]; then
+    if [[ -z "${limit}" || "${limit}" -eq 0 ]]; then
         echo "0"
         return
     fi
@@ -305,11 +307,11 @@ context_get_usage_percent() {
     local percent=$(( current * multiplier / limit ))
 
     # Cap at 100%
-    if [[ "$percent" -gt "$max_percent" ]]; then
-        percent="$max_percent"
+    if [[ "${percent}" -gt "${max_percent}" ]]; then
+        percent="${max_percent}"
     fi
 
-    echo "$percent"
+    echo "${percent}"
 }
 
 # Generate context status line for display with progress bar
@@ -337,18 +339,18 @@ context_status_line() {
     local tool_name="${3:-}"
 
     # Defensive: validate current is numeric, default to 0
-    [[ -z "$current" || ! "$current" =~ ^[0-9]+$ ]] && current=0
+    [[ -z "${current}" || ! "${current}" =~ ^[0-9]+$ ]] && current=0
 
     # Get values with fallbacks for all operations
     local limit percent threshold
-    limit=$(get_model_context_limit "$model" 2>/dev/null) || limit=200000
-    [[ -z "$limit" || "$limit" -eq 0 ]] && limit=200000
+    limit=$(get_model_context_limit "${model}" 2>/dev/null) || limit=200000
+    [[ -z "${limit}" || "${limit}" -eq 0 ]] && limit=200000
 
-    percent=$(context_get_usage_percent "$current" "$model" 2>/dev/null) || percent=0
-    [[ -z "$percent" || ! "$percent" =~ ^[0-9]+$ ]] && percent=0
+    percent=$(context_get_usage_percent "${current}" "${model}" 2>/dev/null) || percent=0
+    [[ -z "${percent}" || ! "${percent}" =~ ^[0-9]+$ ]] && percent=0
 
-    threshold=$(get_context_threshold "$model" 2>/dev/null) || threshold=150000
-    [[ -z "$threshold" ]] && threshold=150000
+    threshold=$(get_context_threshold "${model}" 2>/dev/null) || threshold=150000
+    [[ -z "${threshold}" ]] && threshold=150000
 
     # Defensive: use defaults for constants if not defined
     local bar_width="${CONTEXT_BAR_WIDTH:-20}"
@@ -360,16 +362,16 @@ context_status_line() {
     local caution_end="${CONTEXT_CAUTION_END_PCT:-60}"
 
     # Guard against division by zero
-    [[ "$percent_divisor" -eq 0 ]] && percent_divisor=100
-    [[ "$bar_width" -eq 0 ]] && bar_width=20
+    [[ "${percent_divisor}" -eq 0 ]] && percent_divisor=100
+    [[ "${bar_width}" -eq 0 ]] && bar_width=20
 
     # Generate progress bar
     local filled=$(( bar_width * percent / percent_divisor ))
     local empty=$(( bar_width - filled ))
 
     # Bounds check for filled
-    [[ "$filled" -lt 0 ]] && filled=0
-    [[ "$filled" -gt "$bar_width" ]] && filled="$bar_width"
+    [[ "${filled}" -lt 0 ]] && filled=0
+    [[ "${filled}" -gt "${bar_width}" ]] && filled="${bar_width}"
 
     # Color-code based on usage level (use colors from output.sh if available)
     local bar_color=""
@@ -408,14 +410,14 @@ context_status_line() {
     local spinner_chars=("⠋" "⠙" "⠹" "⠸" "⠼" "⠴" "⠦" "⠧" "⠇" "⠏")
     local spinner_idx=0
     local frame_count="${SPINNER_FRAME_COUNT:-10}"
-    [[ "$frame_count" -eq 0 ]] && frame_count=10
+    [[ "${frame_count}" -eq 0 ]] && frame_count=10
 
     # Try nanosecond precision (Linux), fallback to random on unsupported systems
     local ns=""
     local divisor="${NS_TO_DECISECONDS_DIVISOR:-100000000}"
-    [[ "$divisor" -eq 0 ]] && divisor=100000000
+    [[ "${divisor}" -eq 0 ]] && divisor=100000000
 
-    if ns=$(date +%s%N 2>/dev/null) && [[ "$ns" != *"N"* && "$ns" =~ ^[0-9]+$ ]]; then
+    if ns=$(date +%s%N 2>/dev/null) && [[ "${ns}" != *"N"* && "${ns}" =~ ^[0-9]+$ ]]; then
         # Convert nanoseconds to deciseconds (100ms) and get frame index (0-9)
         spinner_idx=$(( ns / divisor % frame_count ))
     else
@@ -424,26 +426,26 @@ context_status_line() {
     fi
 
     # Bounds check for spinner index
-    [[ "$spinner_idx" -lt 0 ]] && spinner_idx=0
-    [[ "$spinner_idx" -ge ${#spinner_chars[@]} ]] && spinner_idx=0
+    [[ "${spinner_idx}" -lt 0 ]] && spinner_idx=0
+    [[ "${spinner_idx}" -ge ${#spinner_chars[@]} ]] && spinner_idx=0
 
     # Safe array access with fallback
-    local spinner_char="${spinner_chars[$spinner_idx]:-⠋}"
+    local spinner_char="${spinner_chars[${spinner_idx}]:-⠋}"
     local spinner="${BOLD:-}${YELLOW:-}${spinner_char} ${RESET:-}"
 
-    local status_line="Context Size: [$progress_bar] $current / $limit ($percent%)"
+    local status_line="Context Size: [${progress_bar}] ${current} / ${limit} (${percent}%)"
 
     # Append tool name if available
-    if [[ -n "$tool_name" ]]; then
-        status_line="${BOLD:-}${BLUE:-}${tool_name}${RESET:-} | $status_line"
+    if [[ -n "${tool_name}" ]]; then
+        status_line="${BOLD:-}${BLUE:-}${tool_name}${RESET:-} | ${status_line}"
     fi
 
     # Add warning if over threshold
-    if [[ "$current" -ge "$threshold" ]]; then
+    if [[ "${current}" -ge "${threshold}" ]]; then
         local warning_color=""
         [[ -n "${RED:-}" ]] && warning_color="${BOLD:-}${RED:-}"
-        status_line="$status_line ${warning_color}THRESHOLD${reset_color}"
+        status_line="${status_line} ${warning_color}THRESHOLD${reset_color}"
     fi
 
-    echo "$spinner $status_line"
+    echo "${spinner} ${status_line}"
 }
