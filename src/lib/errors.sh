@@ -27,6 +27,17 @@ _on_err() {
 }
 trap _on_err ERR
 
+# Signal traps — record which signal killed us before EXIT fires
+_on_signal() {
+    local sig="$1"
+    _EXIT_SIGNAL="$sig"
+    EXIT_REASON="Killed by SIG${sig}"
+    exit $((128 + $(kill -l "$sig" 2>/dev/null || echo 15)))
+}
+trap '_on_signal TERM' TERM
+trap '_on_signal INT' INT
+trap '_on_signal HUP' HUP
+
 # Exit trap handler — logs why the script exited
 on_exit() {
     local exit_code=$?
