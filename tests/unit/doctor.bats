@@ -12,6 +12,12 @@ setup() {
     export ISSUES_DIR="$TEST_TMPDIR/issues"
     export PLAN_DIR="$TEST_TMPDIR/plans"
     export LOG_FILE="$TEST_TMPDIR/.logs/barf.log"
+
+    # Stub 'claude' so dependency check passes in CI
+    mkdir -p "$TEST_TMPDIR/bin"
+    printf '#!/bin/sh\nexit 0\n' > "$TEST_TMPDIR/bin/claude"
+    chmod +x "$TEST_TMPDIR/bin/claude"
+    export PATH="$TEST_TMPDIR/bin:$PATH"
 }
 
 teardown() {

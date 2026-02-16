@@ -141,7 +141,13 @@ teardown() {
 }
 
 @test "barf fails on unknown option" {
-    run "$BARF_SCRIPT" build --unknown-option
+    # Config must load before parse_args reaches the unknown flag
+    cat > "$TEST_TMPDIR/.barfrc" <<'CONF'
+CONTEXT_USAGE_PERCENT=75
+ISSUES_DIR=issues
+PLAN_DIR=plans
+CONF
+    run bash -c "cd '$TEST_TMPDIR' && '$BARF_SCRIPT' build --unknown-option"
     [ "$status" -eq 2 ]
     [[ "$output" == *"Unknown option"* ]] || [[ "$output" == *"unknown"* ]]
 }
