@@ -102,25 +102,22 @@ context_monitor_stream() {
         # Pass through all lines to stdout (for tee/logging)
         echo "${line}"
 
-        # Try to parse usage from this line
-        local current_context
-        current_context=$(echo "${line}" | jq -r '
-            select(
-                (.parent_tool_use_id == null or .parent_tool_use_id == "null")
-                and .message.usage
-            )
-            | .message.usage
-            | ((.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0))
-        ' 2>/dev/null || echo "")
-
-        # Extract tool name from assistant messages (tool_use blocks)
-        local tool_name
-        tool_name=$(echo "${line}" | jq -r '
-            select(.type == "assistant" and .message.content != null)
-            | .message.content[]?
-            | select(.type == "tool_use")
-            | .name
-        ' 2>/dev/null | head -1 || echo "")
+        # Single jq call to extract both context usage and tool name
+        local parsed
+        parsed=$(echo "${line}" | jq -r '
+            [
+                # Context tokens (from main-context usage messages only)
+                (if (.parent_tool_use_id == null or .parent_tool_use_id == "null") and .message.usage
+                 then .message.usage | ((.cache_creation_input_tokens // 0) + (.cache_read_input_tokens // 0)) | tostring
+                 else "" end),
+                # Tool name (from assistant tool_use blocks)
+                (if .type == "assistant" and .message.content
+                 then [.message.content[]? | select(.type == "tool_use") | .name] | first // ""
+                 else "" end)
+            ] | join("\t")
+        ' 2>/dev/null || echo $'\t')
+        local current_context="${parsed%%	*}"
+        local tool_name="${parsed#*	}"
 
         # Update current tool name if found
         if [[ -n "${tool_name}" ]]; then
@@ -162,10 +159,11 @@ context_monitor_stream() {
         wait "${spinner_pid}" 2>/dev/null || true
     fi
 
-    # Return overflow status
+    # Return overflow status (takes priority)
     if [[ "${overflow_detected}" == true ]]; then
         return 1
     fi
+
     return 0
 }
 
@@ -195,7 +193,7 @@ context_display_update() {
         local status
         # Defensive: suppress errors from context_status_line to prevent silent exit
         if status=$(context_status_line "${current}" "${model}" "${tool_name}" 2>/dev/null); then
-            printf "\r%s" "${status}" >&2
+            printf "\r\033[K%s" "${status}" >&2
         fi
         # On failure, silently skip update (spinner continues)
     fi

@@ -5,23 +5,7 @@ set -Eeuo pipefail
 # BARF version
 readonly BARF_VERSION="0.2.0"
 
-# Colors (disabled if not a terminal)
-# Use $'...' syntax for actual escape characters (works with cat/printf, not just echo -e)
-if [[ -t 1 ]]; then
-    readonly RED=$'\033[0;31m'
-    readonly GREEN=$'\033[0;32m'
-    readonly YELLOW=$'\033[0;33m'
-    readonly BLUE=$'\033[0;34m'
-    readonly BOLD=$'\033[1m'
-    readonly RESET=$'\033[0m'
-else
-    readonly RED=''
-    readonly GREEN=''
-    readonly YELLOW=''
-    readonly BLUE=''
-    readonly BOLD=''
-    readonly RESET=''
-fi
+# Colors are defined in constants.sh (sourced before this file)
 
 # Show version
 #
@@ -323,7 +307,8 @@ completion_summary() {
 #   Formatted warning to stderr
 #
 warn() {
-    echo -e "${YELLOW}WARNING:${RESET} $*" >&2
+    log WARN "$@"; 
+    # echo -e "${YELLOW}WARNING:${RESET} $*" >&2
 }
 
 # Info message
@@ -337,5 +322,6 @@ warn() {
 #   Message to stderr
 #
 info() {
-    echo -e "${BLUE}INFO:${RESET} $*"
+    # echo -e "${BLUE}INFO:${RESET} $*"
+    log INFO "$@";
 }

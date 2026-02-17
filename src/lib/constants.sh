@@ -50,3 +50,21 @@ readonly DEFAULT_CLAUDE_TIMEOUT_SECONDS=3600  # 1 hour
 
 # === Documentation ===
 readonly AGENTS_FILE_MAX_LINES=60
+
+# === Terminal Colors ===
+# Disabled when stdout is not a terminal (CI, pipes, tests)
+if [[ -t 1 ]]; then
+    readonly RED=$'\033[0;31m'
+    readonly GREEN=$'\033[0;32m'
+    readonly YELLOW=$'\033[0;33m'
+    readonly BLUE=$'\033[0;34m'
+    readonly BOLD=$'\033[1m'
+    readonly RESET=$'\033[0m'
+else
+    readonly RED=''
+    readonly GREEN=''
+    readonly YELLOW=''
+    readonly BLUE=''
+    readonly BOLD=''
+    readonly RESET=''
+fi

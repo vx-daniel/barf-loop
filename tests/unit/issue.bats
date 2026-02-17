@@ -5,6 +5,7 @@ load '../helpers/test_helper'
 
 setup() {
     setup_test_env
+    load_lib "output"
     load_lib "errors"
     load_lib "log"
     load_lib "core"
@@ -887,4 +888,56 @@ Original content line 3"
     [ ! -d "$TEST_TMPDIR/.locks/001" ]
     [ -f "$ISSUES_DIR/001.md" ]
     [ ! -f "$ISSUES_DIR/001.md.working" ]
+}
+
+# ==================== Split Validation ====================
+
+@test "issue_validate_split returns child count when children exist" {
+    create_test_issue "001" "SPLIT"
+    issue_update_metadata "001" "children" "001-1,001-2"
+    create_test_issue "001-1" "NEW"
+    create_test_issue "001-2" "NEW"
+
+    run issue_validate_split "001"
+    [ "$status" -eq 0 ]
+    [ "$output" = "2" ]
+}
+
+@test "issue_validate_split fails when no children metadata" {
+    create_test_issue "001" "SPLIT"
+
+    run issue_validate_split "001"
+    [ "$status" -eq 1 ]
+}
+
+@test "issue_validate_split fails when child file missing" {
+    create_test_issue "001" "SPLIT"
+    issue_update_metadata "001" "children" "001-1,001-2"
+    create_test_issue "001-1" "NEW"
+    # 001-2 intentionally not created
+
+    run issue_validate_split "001"
+    [ "$status" -eq 1 ]
+}
+
+@test "issue_validate_split handles single child" {
+    create_test_issue "001" "SPLIT"
+    issue_update_metadata "001" "children" "001-1"
+    create_test_issue "001-1" "NEW"
+
+    run issue_validate_split "001"
+    [ "$status" -eq 0 ]
+    [ "$output" = "1" ]
+}
+
+@test "issue_validate_split handles three children" {
+    create_test_issue "001" "SPLIT"
+    issue_update_metadata "001" "children" "001-1,001-2,001-3"
+    create_test_issue "001-1" "NEW"
+    create_test_issue "001-2" "NEW"
+    create_test_issue "001-3" "NEW"
+
+    run issue_validate_split "001"
+    [ "$status" -eq 0 ]
+    [ "$output" = "3" ]
 }

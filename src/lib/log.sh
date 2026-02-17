@@ -100,8 +100,20 @@ log() {
     # Write to log file
     echo "${formatted}" >> "${LOG_FILE}"
 
+    case "${level}" in
+        "INFO")
+            echo -e "${BLUE:-}INFO:${RESET:-} ${message}" >&2
+            ;;
+        "WARNING")
+            echo -e "${YELLOW:-}WARNING:${RESET:-} ${message}" >&2
+            ;;
+        "ERROR")
+            echo -e "${RED:-}ERROR:${RESET:-} ${formatted}" >&2
+            ;;
+    esac
+
     # ERROR also goes to stderr
-    [[ "${level}" == "ERROR" ]] && echo "${formatted}" >&2
+    # [[ "${level}" == "ERROR" ]] && echo "${formatted}" >&2
 
     return 0
 }

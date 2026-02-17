@@ -393,6 +393,47 @@ issue_increment_split_count() {
     issue_update_metadata "${id}" "split_count" "${new_count}"
 }
 
+# Validate split produced children files
+#
+# Loads parent issue, reads children metadata, verifies each child file exists.
+#
+# Arguments:
+#   $1 - Parent issue ID
+#
+# Returns:
+#   0 if all children exist (outputs child count to stdout)
+#   1 if no children metadata or any child file missing
+#
+issue_validate_split() {
+    local id="$1"
+    issue_load "${id}"
+
+    if [[ -z "${ISSUE_CHILDREN:-}" ]]; then
+        return 1
+    fi
+
+    local count=0
+    local -a missing=()
+    IFS=',' read -ra children <<< "${ISSUE_CHILDREN}"
+    for child in "${children[@]}"; do
+        local child_path
+        child_path=$(get_issue_path "${child}")
+        if [[ -f "${child_path}" || -f "${child_path}.working" ]]; then
+            count=$((count + 1))
+        else
+            missing+=("${child}")
+        fi
+    done
+
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        warn "Missing child issues: ${missing[*]}"
+        return 1
+    fi
+
+    echo "${count}"
+    return 0
+}
+
 # ==================== Issue Setters ====================
 
 # Set issue state

@@ -183,7 +183,7 @@ check_incomplete_work() {
         case "${choice}" in
             1)
                 ISSUE_ID="${id}"
-                info "Resuming issue ${id}"
+                # log_info "Resuming issue ${id}"
                 ;;
             2)
                 mv "${f}" "${issues_dir}/${id}.md"
@@ -243,20 +243,24 @@ run_claude_iteration() {
     {
         substitute_prompt_vars "${prompt_file}" | {
             # Wrap with timeout if available
+            # Only pass --verbose when debug logging enabled
+            local -a verbose_flag=()
+            [[ "${LOG_LEVEL:-INFO}" == "DEBUG" ]] && verbose_flag=("--verbose")
+
             if [[ ${has_timeout} -eq 1 && ${CLAUDE_TIMEOUT} -gt 0 ]]; then
                 timeout --kill-after=30 "${CLAUDE_TIMEOUT}" \
                     claude -p \
-                        --permission-mode acceptEdits \
+                        --dangerously-skip-permissions \
                         --output-format stream-json \
                         --model "${model}" \
-                        --verbose 2>&1 &
+                        "${verbose_flag[@]}" 2>&1 &
             else
                 # No timeout protection
                 claude -p \
-                    --permission-mode acceptEdits \
+                    --dangerously-skip-permissions \
                     --output-format stream-json \
                     --model "${model}" \
-                    --verbose 2>&1 &
+                    "${verbose_flag[@]}" 2>&1 &
             fi
 
             local claude_pid=$!
@@ -276,13 +280,13 @@ run_claude_iteration() {
     local duration=$((SECONDS - start_time))
     context_display_clear
 
-    # Return codes: 0=success, 1=overflow, 2=error, 124=timeout
+    # Return codes: 0=success, 1=overflow, 2=error, 8=tool approval blocked, 124=timeout
     if [[ ${monitor_exit} -eq 124 ]]; then
         # Timeout detected
         local timeout_min=$((CLAUDE_TIMEOUT / 60))
         spinner_fail "Timed out after ${timeout_min}m"
 
-        error "Claude execution timed out after ${CLAUDE_TIMEOUT} seconds (${timeout_min} minutes)
+        warn "Claude execution timed out after ${CLAUDE_TIMEOUT} seconds (${timeout_min} minutes)
 
 This might indicate:
   - Network connectivity issues
@@ -380,8 +384,27 @@ loop_run_split_iteration() {
     BARF_MODE="split"
     run_claude_iteration "${model}" "${prompt_file}" "${log_file}"
 
-    info ""
-    info "Split iteration completed - exiting"
+    # Ensure parent state is SPLIT (defensive — prompt should do this too)
+    issue_load "${issue_id}"
+    if [[ "${ISSUE_STATE}" != "SPLIT" ]]; then
+        state_transition "${issue_id}" "SPLIT"
+    fi
+
+    # Validate children were created and show summary
+    local child_count
+    if child_count=$(issue_validate_split "${issue_id}"); then
+        issue_load "${issue_id}"
+        info ""
+        info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        info "✂️  Issue ${issue_id} split into ${child_count} sub-issues"
+        info "   Children: ${ISSUE_CHILDREN}"
+        info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        info ""
+    else
+        warn "Split iteration completed but children not found"
+        warn "Expected children in issue ${issue_id} metadata"
+    fi
+
     return 0
 }
 
@@ -553,6 +576,9 @@ run_loop() {
         single_iteration=true
     fi
 
+    # Track when next iteration is a split (post-iteration overflow path)
+    local split_pending=false
+
     while loop_should_continue "${iteration}"; do
         # Load current issue state
         issue_load "${ISSUE_ID}"
@@ -576,11 +602,32 @@ run_loop() {
         local claude_result=0
         run_claude_iteration "${model}" "${prompt_file}" "${log_file}" || claude_result=$?
 
+        # Handle completed split iteration (post-iteration overflow path)
+        if ${split_pending}; then
+            split_pending=false
+            issue_load "${ISSUE_ID}"
+            if [[ "${ISSUE_STATE}" != "SPLIT" ]]; then
+                state_transition "${ISSUE_ID}" "SPLIT"
+            fi
+            local child_count
+            if child_count=$(issue_validate_split "${ISSUE_ID}"); then
+                issue_load "${ISSUE_ID}"
+                info ""
+                info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+                info "✂️  Issue ${ISSUE_ID} split into ${child_count} sub-issues"
+                info "   Children: ${ISSUE_CHILDREN}"
+                info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+                info ""
+            else
+                warn "Split completed but children not found"
+            fi
+            break
+        fi
+
         if [[ ${claude_result} -eq 1 ]]; then
             # Overflow detected during execution (interrupted)
-            local overflow_result
-            overflow_result=$(loop_handle_overflow "${ISSUE_ID}" "${log_file}" "${model}" "during")
-            local overflow_exit=$?
+            local overflow_result overflow_exit=0
+            overflow_result=$(loop_handle_overflow "${ISSUE_ID}" "${log_file}" "${model}" "during") || overflow_exit=$?
 
             if [[ ${overflow_exit} -eq 1 ]]; then
                 # Run split iteration and exit
@@ -611,6 +658,7 @@ run_loop() {
                     # Switch to split prompt for next iteration
                     prompt_file="${PROMPTS_DIR}/PROMPT_split.md"
                     model="${overflow_result#split:}"
+                    split_pending=true
                 else
                     # Escalate to larger model
                     model="${overflow_result#escalate:}"
@@ -670,7 +718,7 @@ run_loop() {
     trap - EXIT
 
     # Update dashboard
-    generate_progress_md
+    generate_progress_md || log_warn "Dashboard generation failed (non-fatal)"
 
     # Show completion summary
     issue_load "${ISSUE_ID}"
@@ -871,6 +919,7 @@ main() {
     if [[ -z "${ISSUE_ID}" && ${BATCH_COUNT} -gt 0 ]]; then
         batch_mode=true
         info "Batch mode: processing up to ${BATCH_COUNT} issues"
+        log_info "Batch mode: processing up to ${BATCH_COUNT} issues"
     fi
 
     # Outer loop for batch processing
@@ -879,15 +928,18 @@ main() {
         if [[ -z "${ISSUE_ID}" ]]; then
             # Try to auto-select next issue
             if ! ISSUE_ID=$(auto_select_issue "${MODE}"); then
+                log_info "auto_select_issue failed for mode=${MODE} (processed: ${issues_processed})"
                 if ${batch_mode} && [[ ${issues_processed} -gt 0 ]]; then
                     info "No more issues to process"
+                    log_info "No more issues to process (processed: ${issues_processed})"
                     break
                 else
                     EXIT_REASON="No issues available for mode: ${MODE}"
                     exit "${EXIT_ISSUE_NOT_FOUND}"
                 fi
             fi
-            info "Auto-selected issue: ${ISSUE_ID}"
+            # info "Auto-selected issue: ${ISSUE_ID}"
+            log_info "Auto-selected issue: ${ISSUE_ID}"
         fi
 
         # Validate issue ID
@@ -915,20 +967,31 @@ main() {
         log_info "Using model: ${model}"
         log_info "Issue ID: ${ISSUE_ID}"
         log_info "Max iterations: ${MAX_ITERATIONS:-unlimited}"
+        log_debug "batch_mode=${batch_mode} BATCH_COUNT=${BATCH_COUNT}"
 
         # Run the main loop for this issue
         run_loop "${model}"
 
         issues_processed=$((issues_processed + 1))
 
+        # Don't count splits against batch limit — sub-issues need processing
+        issue_load "${ISSUE_ID}"
+        if [[ "${ISSUE_STATE}" == "SPLIT" ]]; then
+            issues_processed=$((issues_processed - 1))
+            info "Split doesn't count toward batch limit — continuing with sub-issues"
+            log_info "Split detected for ${ISSUE_ID} — not counting toward batch limit"
+        fi
+
         # Exit conditions for batch mode
         if ! ${batch_mode}; then
             # Single-issue mode: exit after one issue
+            log_info "Single-issue mode: exiting after 1 issue"
             break
         fi
 
         if [[ ${issues_processed} -ge ${BATCH_COUNT} ]]; then
             info "Processed ${issues_processed} issues (batch limit: ${BATCH_COUNT})"
+            log_info "Batch limit reached: ${issues_processed}/${BATCH_COUNT}"
             break
         fi
 
@@ -955,11 +1018,13 @@ main() {
         info ""
         info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
         info "Continuing to next issue..."
+        log_info "Continuing to next issue (processed: ${issues_processed}/${BATCH_COUNT})"
         info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
         info ""
     done
 
     info "Batch processing complete: ${issues_processed} issue(s) processed"
+    log_info "Batch processing complete: ${issues_processed} issue(s) processed"
 
     exit "${EXIT_SUCCESS}"
 }

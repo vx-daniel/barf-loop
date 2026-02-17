@@ -304,6 +304,7 @@ show_status_text() {
     echo "PLANNED:     $(count_issues_by_state "PLANNED")"
     echo "IN_PROGRESS: $(count_issues_by_state "IN_PROGRESS")"
     echo "STUCK:       $(count_issues_by_state "STUCK")"
+    echo "SPLIT:       $(count_issues_by_state "SPLIT")"
     echo "COMPLETED:   ${completed}"
 }
 
