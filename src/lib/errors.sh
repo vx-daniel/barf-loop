@@ -11,6 +11,7 @@ readonly EXIT_TESTS_FAILED=4
 readonly EXIT_CONTEXT_OVERFLOW=5
 readonly EXIT_MISSING_DEPENDENCY=6
 readonly EXIT_LOCK_CONFLICT=7
+readonly EXIT_RATE_LIMITED=8
 
 # Global exit reason — set before exit to provide human-readable context
 EXIT_REASON=""
@@ -54,6 +55,7 @@ on_exit() {
             5) reason="Context overflow" ;;
             6) reason="Missing dependency" ;;
             7) reason="Lock conflict" ;;
+            8) reason="Rate limited" ;;
             *) reason="Unknown error (code: ${exit_code})" ;;
         esac
     fi

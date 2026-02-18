@@ -280,7 +280,7 @@ run_claude_iteration() {
     local duration=$((SECONDS - start_time))
     context_display_clear
 
-    # Return codes: 0=success, 1=overflow, 2=error, 8=tool approval blocked, 124=timeout
+    # Return codes: 0=success, 1=overflow, 2=error, 3=rate limited, 124=timeout
     if [[ ${monitor_exit} -eq 124 ]]; then
         # Timeout detected
         local timeout_min=$((CLAUDE_TIMEOUT / 60))
@@ -304,6 +304,25 @@ Suggestions:
 For more help: barf --help"
         EXIT_REASON="Claude timed out after ${timeout_min}m on issue ${ISSUE_ID:-unknown}"
         return 2  # Error (will trigger EXIT_GENERAL_ERROR)
+    elif [[ ${monitor_exit} -eq 3 ]]; then
+        # Rate limited
+        local resets="${BARF_RATE_LIMIT_RESETS:-soon}"
+        spinner_fail "Rate limited"
+
+        warn "Claude API rate limit reached
+
+Your usage limit has been exceeded. Limit resets at: ${resets}
+
+This is a temporary restriction from Anthropic's API.
+
+Options:
+  1. Wait for the limit to reset (${resets})
+  2. Check your Anthropic plan usage at console.anthropic.com
+  3. Consider upgrading your API plan for higher limits
+
+Barf will exit now. Re-run after the reset time."
+        EXIT_REASON="Rate limited until ${resets}"
+        return 3  # Rate limited
     elif [[ ${monitor_exit} -eq 1 ]]; then
         spinner_done "${duration}"
         return 1  # Overflow detected during execution
@@ -540,6 +559,53 @@ loop_verify_completion() {
     return 0
 }
 
+# Auto-plan split children in build mode
+#
+# After a split, child issues are created with state=NEW and no plan file.
+# In build mode these children lose the priority race against PLANNED issues.
+# This function plans each NEW child immediately so they're PLANNED and ready
+# to build in the same batch run.
+#
+# Arguments:
+#   $1 - comma-separated child issue IDs (ISSUE_CHILDREN value)
+#
+# Side effects:
+#   - Temporarily sets MODE="plan", restores on return
+#   - Calls run_loop for each NEW child
+#   - Restores ISSUE_ID to caller's value after the loop
+#
+loop_plan_split_children() {
+    local children_csv="$1"
+    local _saved_mode="${MODE}"
+    local _saved_issue_id="${ISSUE_ID}"
+    local _plan_model
+    _plan_model=$(get_model_for_mode "plan")
+    MODE="plan"
+    info "Auto-planning split children before building..."
+    log_info "Auto-planning split children: ${children_csv}"
+
+    local _child_ids _child
+    IFS=',' read -ra _child_ids <<< "${children_csv}"
+    for _child in "${_child_ids[@]}"; do
+        _child="${_child// /}"          # trim whitespace
+        [[ -z "${_child}" ]] && continue
+
+        issue_load "${_child}"
+        if [[ "${ISSUE_STATE}" != "NEW" ]]; then
+            log_info "Child ${_child} is ${ISSUE_STATE}, skipping plan"
+            continue
+        fi
+
+        info "Planning child issue: ${_child}"
+        log_info "Auto-planning child: ${_child}"
+        ISSUE_ID="${_child}"
+        run_loop "${_plan_model}"
+    done
+
+    MODE="${_saved_mode}"
+    ISSUE_ID="${_saved_issue_id}"
+}
+
 # Run the main loop
 #
 # Executes the iterative feedback loop for plan, build, or split modes.
@@ -643,6 +709,11 @@ run_loop() {
             EXIT_REASON="Claude execution failed on issue ${ISSUE_ID} iteration ${iteration}"
             warn "Claude execution failed"
             break
+
+        elif [[ ${claude_result} -eq 3 ]]; then
+            # Rate limited - exit gracefully
+            EXIT_REASON="Rate limited until ${BARF_RATE_LIMIT_RESETS:-soon}"
+            exit "${EXIT_RATE_LIMITED}"
 
         else
             # Normal completion - check post-iteration overflow
@@ -918,7 +989,7 @@ main() {
 
     if [[ -z "${ISSUE_ID}" && ${BATCH_COUNT} -gt 0 ]]; then
         batch_mode=true
-        info "Batch mode: processing up to ${BATCH_COUNT} issues"
+        # info "Batch mode: processing up to ${BATCH_COUNT} issues"
         log_info "Batch mode: processing up to ${BATCH_COUNT} issues"
     fi
 
@@ -980,6 +1051,11 @@ main() {
             issues_processed=$((issues_processed - 1))
             info "Split doesn't count toward batch limit — continuing with sub-issues"
             log_info "Split detected for ${ISSUE_ID} — not counting toward batch limit"
+
+            # In build mode: auto-plan NEW children so they're ready to build
+            if [[ "${MODE}" == "build" && -n "${ISSUE_CHILDREN}" ]]; then
+                loop_plan_split_children "${ISSUE_CHILDREN}"
+            fi
         fi
 
         # Exit conditions for batch mode

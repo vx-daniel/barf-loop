@@ -170,3 +170,102 @@ EOF
     state=$(issue_get_state "001")
     [ "$state" = "PLANNED" ]
 }
+
+# ==================== Auto-plan Split Children ====================
+# Tests for loop_plan_split_children() function
+
+@test "loop_plan_split_children skips non-NEW children" {
+    create_test_issue "child-001" "PLANNED"
+    create_test_issue "child-002" "IN_PROGRESS"
+
+    export MODE="build"
+    export ISSUE_ID=""
+
+    # Stub run_loop to fail if called (children should be skipped)
+    run_loop() { echo "run_loop called unexpectedly for ISSUE_ID=${ISSUE_ID}" >&2; return 1; }
+    get_model_for_mode() { echo "opus"; }
+
+    run loop_plan_split_children "child-001,child-002"
+    [ "$status" -eq 0 ]
+}
+
+@test "loop_plan_split_children restores MODE after running" {
+    create_test_issue "child-001" "NEW"
+
+    export MODE="build"
+    export ISSUE_ID=""
+
+    # Stub run_loop (don't actually call Claude)
+    run_loop() { :; }
+    get_model_for_mode() { echo "opus"; }
+
+    loop_plan_split_children "child-001" 2>/dev/null
+
+    [ "${MODE}" = "build" ]
+}
+
+@test "loop_plan_split_children restores ISSUE_ID to caller's value after running" {
+    create_test_issue "child-001" "NEW"
+
+    export MODE="build"
+    export ISSUE_ID="parent-issue-42"
+
+    run_loop() { :; }
+    get_model_for_mode() { echo "opus"; }
+
+    loop_plan_split_children "child-001" 2>/dev/null
+
+    [ "${ISSUE_ID}" = "parent-issue-42" ]
+}
+
+@test "loop_plan_split_children calls run_loop for each NEW child" {
+    create_test_issue "child-001" "NEW"
+    create_test_issue "child-002" "NEW"
+
+    export MODE="build"
+    export ISSUE_ID=""
+    local planned_children=""
+
+    # Stub run_loop to record which children were planned
+    run_loop() { planned_children="${planned_children}${ISSUE_ID},"; }
+    get_model_for_mode() { echo "opus"; }
+
+    loop_plan_split_children "child-001,child-002" 2>/dev/null
+
+    [[ "${planned_children}" == *"child-001"* ]]
+    [[ "${planned_children}" == *"child-002"* ]]
+}
+
+@test "loop_plan_split_children handles whitespace in child IDs" {
+    create_test_issue "child-001" "NEW"
+
+    export MODE="build"
+    export ISSUE_ID=""
+    local called=""
+
+    run_loop() { called="${ISSUE_ID}"; }
+    get_model_for_mode() { echo "opus"; }
+
+    loop_plan_split_children " child-001 " 2>/dev/null
+
+    [ "${called}" = "child-001" ]
+}
+
+@test "loop_plan_split_children mixes NEW and non-NEW children correctly" {
+    create_test_issue "child-001" "NEW"
+    create_test_issue "child-002" "PLANNED"
+    create_test_issue "child-003" "NEW"
+
+    export MODE="build"
+    export ISSUE_ID=""
+    local planned_children=""
+
+    run_loop() { planned_children="${planned_children}${ISSUE_ID},"; }
+    get_model_for_mode() { echo "opus"; }
+
+    loop_plan_split_children "child-001,child-002,child-003" 2>/dev/null
+
+    [[ "${planned_children}" == *"child-001"* ]]
+    [[ "${planned_children}" != *"child-002"* ]]
+    [[ "${planned_children}" == *"child-003"* ]]
+}

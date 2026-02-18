@@ -2,24 +2,24 @@
 
 
 ## Folder Structure
-- `interview/in/` - Input materials. Place files here for AI Agents to read as source context. Keep your contributions and source materials in this folder.
-- `interview/out/` - Agent Output. AI-generated content goes here, keep separate from input to prevent self-biasing on previous outputs. Agents should write their work here.
+- `docs/in/` - Input materials. Place files here for AI Agents to read as source context. Keep your contributions and source materials in this folder.
+- `docs/plans/` - Agent Output. AI-generated content goes here, keep separate from input to prevent self-biasing on previous outputs. Agents should write their work here.
 - `src/` - Script source directory, this is the default path for all scripts and source code
 - `.logs/` - Logs from running the script
 
 
 ## Planning Requirements
 
-**All implementation plans must be saved to `interview/out/`** with the following naming convention:
+**All implementation plans must be saved to `docs/plans/`** with the following naming convention:
 
 - **Pattern:** `NN-descriptive-name.md` where `NN` is a sequential number (zero-padded to 2 digits)
 - **Example:** `11-realtime-context-overflow-interruption.md`
 
 **Process:**
 
-1. When creating a plan, determine the next sequential number by checking existing files in `interview/out/`
+1. When creating a plan, determine the next sequential number by checking existing files in `docs/plans/`
 2. Use a descriptive, hyphenated name that clearly indicates the plan's purpose
-3. Save the final plan to `interview/out/NN-descriptive-name.md`
+3. Save the final plan to `docs/plans/NN-descriptive-name.md`
 4. This keeps all AI-generated plans organized and separate from source materials
 
 **Rationale:** Maintaining plans in a numbered sequence creates a clear audit trail of project evolution and prevents plans from mixing with source code or input materials.

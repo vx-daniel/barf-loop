@@ -72,13 +72,15 @@ _context_spinner_loop() {
 # Monitor Claude stream output for context updates
 # Parses usage objects in real-time and displays progressive updates
 # Usage: claude ... | context_monitor_stream "$model" [claude_pid_file] | tee "$log_file"
-# Returns: 0=success, 1=overflow detected and interrupted
+# Returns: 0=success, 1=overflow detected and interrupted, 3=rate limited
 context_monitor_stream() {
     local model="$1"
     local claude_pid_file="${2:-}"
     local last_context=0
     local current_tool=""
     local overflow_detected=false
+    local rate_limited=false
+    local rate_limit_resets=""
 
     # Create temp files for spinner process communication
     local context_file tool_file
@@ -101,6 +103,21 @@ context_monitor_stream() {
     while IFS= read -r line; do
         # Pass through all lines to stdout (for tee/logging)
         echo "${line}"
+
+        # Check for rate limit rejection
+        # Format: {"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":...}}
+        if [[ "${rate_limited}" == false ]]; then
+            local rl_status rl_resets
+            rl_status=$(echo "${line}" | jq -r 'select(.type == "rate_limit_event") | .rate_limit_info.status // empty' 2>/dev/null || true)
+            if [[ "${rl_status}" == "rejected" ]]; then
+                rate_limited=true
+                rl_resets=$(echo "${line}" | jq -r '.rate_limit_info.resetsAt // empty' 2>/dev/null || true)
+                if [[ -n "${rl_resets}" ]]; then
+                    # Convert Unix timestamp to human-readable time
+                    rate_limit_resets=$(date -d "@${rl_resets}" '+%I:%M %p %Z' 2>/dev/null || date -r "${rl_resets}" '+%I:%M %p %Z' 2>/dev/null || echo "soon")
+                fi
+            fi
+        fi
 
         # Single jq call to extract both context usage and tool name
         local parsed
@@ -159,7 +176,14 @@ context_monitor_stream() {
         wait "${spinner_pid}" 2>/dev/null || true
     fi
 
-    # Return overflow status (takes priority)
+    # Return rate limit status (highest priority)
+    if [[ "${rate_limited}" == true ]]; then
+        # Export reset time for caller
+        export BARF_RATE_LIMIT_RESETS="${rate_limit_resets:-soon}"
+        return 3
+    fi
+
+    # Return overflow status
     if [[ "${overflow_detected}" == true ]]; then
         return 1
     fi
