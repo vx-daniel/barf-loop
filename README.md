@@ -1,5 +1,8 @@
 # barf - Bash AI-driven Recursive Feedback loop
 
+[![Tests](https://github.com/danielmosss/barf-loop/workflows/Tests/badge.svg)](https://github.com/danielmosss/barf-loop/actions)
+[![Coverage](https://github.com/danielmosss/barf-loop/workflows/Coverage/badge.svg)](https://github.com/danielmosss/barf-loop/actions)
+
 A bash-based AI workflow orchestration tool extending Ralph's core loop architecture with operational visibility, context management, and structured recovery paths.
 
 ## Status
@@ -313,6 +316,12 @@ ISSUES_DIR="issues"
 PLAN_DIR="plans"
 PROGRESS_FILE="PROGRESS.md"
 AGENTS_FILE="AGENTS.md"
+
+# Execution
+CLAUDE_TIMEOUT=3600           # Timeout in seconds (default: 1 hour)
+                              # Set to 0 to disable (not recommended)
+                              # Common: 1800 (30min), 3600 (1hr), 7200 (2hr)
+                              # Requires GNU 'timeout' command
 
 # Models
 PLAN_MODEL="opus"

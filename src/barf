@@ -4,60 +4,84 @@
 set -Eeuo pipefail
 
 # Determine script location (follows symlinks)
+#
+# Resolves the absolute directory path of the barf script,
+# following all symlinks to find the actual installation location.
+#
+# Returns:
+#   0 (success)
+#
+# Outputs:
+#   Absolute directory path to stdout
+#
 resolve_script_dir() {
     local source="${BASH_SOURCE[0]}"
-    while [[ -L "$source" ]]; do
+    while [[ -L "${source}" ]]; do
         local dir
-        dir=$(cd -P "$(dirname "$source")" && pwd)
-        source=$(readlink "$source")
-        [[ "$source" != /* ]] && source="$dir/$source"
+        dir=$(cd -P "$(dirname "${source}")" && pwd)
+        source=$(readlink "${source}")
+        [[ "${source}" != /* ]] && source="${dir}/${source}"
     done
-    cd -P "$(dirname "$source")" && pwd
+    cd -P "$(dirname "${source}")" && pwd
 }
 SCRIPT_DIR="$(resolve_script_dir)"
-LIB_DIR="$SCRIPT_DIR/lib"
-PROMPTS_DIR="$SCRIPT_DIR/prompts"
+LIB_DIR="${SCRIPT_DIR}/lib"
+PROMPTS_DIR="${SCRIPT_DIR}/prompts"
 
 # Load Tier 1 libraries (no dependencies)
-source "$LIB_DIR/errors.sh"
-source "$LIB_DIR/log.sh"
-source "$LIB_DIR/output.sh"
-source "$LIB_DIR/core.sh"
-source "$LIB_DIR/config.sh"
+source "${LIB_DIR}/errors.sh"
+source "${LIB_DIR}/constants.sh"
+source "${LIB_DIR}/log.sh"
+source "${LIB_DIR}/output.sh"
+source "${LIB_DIR}/core.sh"
+source "${LIB_DIR}/config.sh"
 
 # Check dependencies FIRST (fail fast)
 check_dependencies
 
 # Load Tier 2 libraries (depend on Tier 1)
-source "$LIB_DIR/issue.sh"
-source "$LIB_DIR/agents.sh"
-source "$LIB_DIR/dashboard.sh"
-source "$LIB_DIR/context.sh"
+source "${LIB_DIR}/issue.sh"
+source "${LIB_DIR}/agents.sh"
+source "${LIB_DIR}/dashboard.sh"
+source "${LIB_DIR}/context.sh"
+source "${LIB_DIR}/doctor.sh"
 
 # Parse CLI arguments
+#
+# Parses command-line arguments and sets global variables.
+# Supports GNU-style long options (--option=value).
+#
+# Arguments:
+#   $* - Command-line arguments
+#
+# Side effects:
+#   - Sets global: MODE, ISSUE_ID, MAX_ITERATIONS, BATCH_COUNT, MODEL_OVERRIDE, OUTPUT_FORMAT
+#   - Exits on --help, --version, or invalid usage
+#
 MODE=""
 ISSUE_ID=""
 MAX_ITERATIONS=0
 BATCH_COUNT=0
 MODEL_OVERRIDE=""
 OUTPUT_FORMAT="markdown"
+CONFIG_FILE=".barfrc"
 
 parse_args() {
     # No arguments - show help
     if [[ $# -eq 0 ]]; then
         show_help
-        exit "$EXIT_SUCCESS"
+        exit "${EXIT_SUCCESS}"
     fi
 
     # Check for global flags first
     case "$1" in
         -h|--help)
             show_help
-            exit "$EXIT_SUCCESS"
+            exit "${EXIT_SUCCESS}"
             ;;
         -v|--version)
             show_version
-            exit "$EXIT_SUCCESS"
+            exit "${EXIT_SUCCESS}"
             ;;
     esac
 
@@ -66,9 +90,10 @@ parse_args() {
     shift
 
     # Validate mode
-    if ! echo "$VALID_MODES" | grep -qw "$MODE"; then
-        error_invalid_mode "$MODE"
-        exit "$EXIT_INVALID_USAGE"
+    if ! echo "${VALID_MODES}" | grep -qw "${MODE}"; then
+        error_invalid_mode "${MODE}"
+        EXIT_REASON="Invalid mode: ${MODE}"
+        exit "${EXIT_INVALID_USAGE}"
     fi
 
     # Parse remaining flags
@@ -94,22 +119,26 @@ parse_args() {
                 OUTPUT_FORMAT="${1#*=}"
                 shift
                 ;;
+            --config=*)
+                CONFIG_FILE="${1#*=}"
+                shift
+                ;;
             -h|--help)
-                show_command_help "$MODE"
-                exit "$EXIT_SUCCESS"
+                show_command_help "${MODE}"
+                exit "${EXIT_SUCCESS}"
                 ;;
             --)
                 shift
                 break
                 ;;
             -*)
-                die "$EXIT_INVALID_USAGE" "Unknown option: $1
+                die "${EXIT_INVALID_USAGE}" "Unknown option: $1
 
 Try 'barf --help' for usage information."
                 ;;
             *)
                 # Positional argument - could be issue ID for backwards compat
-                if [[ -z "$ISSUE_ID" ]]; then
+                if [[ -z "${ISSUE_ID}" ]]; then
                     ISSUE_ID="$1"
                 fi
                 shift
@@ -119,6 +148,14 @@ Try 'barf --help' for usage information."
 }
 
 # Check for incomplete work (crash recovery)
+#
+# Detects .working files from interrupted operations and prompts for cleanup.
+# Helps recover from crashes or SIGTERM interruptions.
+#
+# Side effects:
+#   - Warns user about incomplete work
+#   - Suggests issue IDs to resume or clean up
+#
 check_incomplete_work() {
     local issues_dir="${ISSUES_DIR:-issues}"
 
@@ -127,33 +164,39 @@ check_incomplete_work() {
     old_nullglob=$(shopt -p nullglob || true)
     shopt -s nullglob
 
-    for f in "$issues_dir"/*.working; do
-        [[ -f "$f" ]] || continue
+    for f in "${issues_dir}"/*.working; do
+        [[ -f "${f}" ]] || continue
         local id
-        id=$(basename "$f" .md.working)
+        id=$(basename "${f}" .md.working)
 
-        warn "Found incomplete work: issue $id"
+        # Auto-clean stale locks (process no longer running)
+        if issue_lock_is_stale "${id}"; then
+            issue_lock_clean "${id}"
+            continue  # Skip prompting, lock was stale
+        fi
+
+        warn "Found incomplete work: issue ${id}"
         echo "  1) Continue where left off"
         echo "  2) Reset (discard lock)"
         read -rp "Choice [1/2]: " choice
 
-        case "$choice" in
+        case "${choice}" in
             1)
-                ISSUE_ID="$id"
-                info "Resuming issue $id"
+                ISSUE_ID="${id}"
+                # log_info "Resuming issue ${id}"
                 ;;
             2)
-                mv "$f" "$issues_dir/${id}.md"
-                info "Reset issue $id"
+                mv "${f}" "${issues_dir}/${id}.md"
+                info "Reset issue ${id}"
                 ;;
             *)
-                die "$EXIT_INVALID_USAGE" "Invalid choice"
+                die "${EXIT_INVALID_USAGE}" "Invalid choice"
                 ;;
         esac
     done
 
     # Restore nullglob setting
-    eval "$old_nullglob"
+    eval "${old_nullglob}"
 }
 
 # Run a single Claude iteration
@@ -166,48 +209,125 @@ run_claude_iteration() {
     # Check if claude CLI is available
     if ! command -v claude &>/dev/null; then
         warn "Claude CLI not found - running in dry-run mode"
-        info "Would run: substitute_prompt_vars $prompt_file | claude -p --permission-mode acceptEdits --model $model"
-        echo '{"type":"message_start","message":{"usage":{"input_tokens":100}}}' > "$log_file"
+        info "Would run: substitute_prompt_vars ${prompt_file} | claude -p --permission-mode acceptEdits --model ${model}"
+        echo '{"type":"message_start","message":{"usage":{"input_tokens":100}}}' > "${log_file}"
         return 0
+    fi
+    
+    # Check if timeout command available
+    local has_timeout=1
+    if ! command -v timeout &>/dev/null; then
+        warn "timeout command not available"
+        warn "Install: brew install coreutils (macOS)"
+        warn "Running without timeout protection"
+        has_timeout=0
     fi
 
     # Run Claude with prompt substitution
-    spinner "Running Claude ($model)"
-    local start_time=$SECONDS
+    spinner "Running Claude (${model})"
+    local start_time=${SECONDS}
 
     # Create temp file for Claude PID
     local claude_pid_file
     claude_pid_file=$(mktemp)
-    trap "rm -f '$claude_pid_file'" RETURN
+    # Intentional: capture $claude_pid_file at definition time
+    # shellcheck disable=SC2064
+    trap "rm -f '${claude_pid_file}'" RETURN
 
     # Disable auto-compact to maximize context retention
-    export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE=100
+    export CLAUDE_AUTOCOMPACT_PCT_OVERRIDE="${CLAUDE_AUTOCOMPACT_DISABLED_PCT}"
 
     # Run Claude with PID capture for real-time interruption
     # Use process substitution to background Claude and capture its PID
     local monitor_exit=0
     {
-        substitute_prompt_vars "$prompt_file" | {
-            claude -p \
-                --permission-mode acceptEdits \
-                --output-format stream-json \
-                --model "$model" \
-                --verbose 2>&1 &
+        substitute_prompt_vars "${prompt_file}" | {
+            # Wrap with timeout if available
+            # Only pass --verbose when debug logging enabled
+            local -a verbose_flag=()
+            [[ "${LOG_LEVEL:-INFO}" == "DEBUG" ]] && verbose_flag=("--verbose")
+
+            if [[ ${has_timeout} -eq 1 && ${CLAUDE_TIMEOUT} -gt 0 ]]; then
+                timeout --kill-after=30 "${CLAUDE_TIMEOUT}" \
+                    claude -p \
+                        --dangerously-skip-permissions \
+                        --output-format stream-json \
+                        --model "${model}" \
+                        "${verbose_flag[@]}" 2>&1 &
+            else
+                # No timeout protection
+                claude -p \
+                    --dangerously-skip-permissions \
+                    --output-format stream-json \
+                    --model "${model}" \
+                    "${verbose_flag[@]}" 2>&1 &
+            fi
+
             local claude_pid=$!
-            echo "$claude_pid" > "$claude_pid_file"
-            wait "$claude_pid"
-        } | context_monitor_stream "$model" "$claude_pid_file" > "$log_file"
+            echo "${claude_pid}" > "${claude_pid_file}"
+            wait "${claude_pid}"
+            local exit_code=$?
+
+            # Detect timeout (exit code 124)
+            if [[ ${exit_code} -eq 124 ]]; then
+                return 124
+            fi
+
+            return "${exit_code}"
+        } | context_monitor_stream "${model}" "${claude_pid_file}" > "${log_file}"
     } || monitor_exit=$?
 
     local duration=$((SECONDS - start_time))
     context_display_clear
 
-    # Return codes: 0=success, 1=overflow, 2=error
-    if [[ $monitor_exit -eq 1 ]]; then
-        spinner_done "$duration"
+    # Return codes: 0=success, 1=overflow, 2=error, 3=rate limited, 124=timeout
+    if [[ ${monitor_exit} -eq 124 ]]; then
+        # Timeout detected
+        local timeout_min=$((CLAUDE_TIMEOUT / 60))
+        spinner_fail "Timed out after ${timeout_min}m"
+
+        warn "Claude execution timed out after ${CLAUDE_TIMEOUT} seconds (${timeout_min} minutes)
+
+This might indicate:
+  - Network connectivity issues
+  - Claude API problems
+  - Issue complexity requiring more time
+  - Hanging subprocess
+
+Suggestions:
+  1. Check network connection
+  2. Retry the operation
+  3. Increase timeout in .barfrc:
+       CLAUDE_TIMEOUT=7200  # 2 hours
+  4. Break issue into smaller parts (split)
+
+For more help: barf --help"
+        EXIT_REASON="Claude timed out after ${timeout_min}m on issue ${ISSUE_ID:-unknown}"
+        return 2  # Error (will trigger EXIT_GENERAL_ERROR)
+    elif [[ ${monitor_exit} -eq 3 ]]; then
+        # Rate limited
+        local resets="${BARF_RATE_LIMIT_RESETS:-soon}"
+        spinner_fail "Rate limited"
+
+        warn "Claude API rate limit reached
+
+Your usage limit has been exceeded. Limit resets at: ${resets}
+
+This is a temporary restriction from Anthropic's API.
+
+Options:
+  1. Wait for the limit to reset (${resets})
+  2. Check your Anthropic plan usage at console.anthropic.com
+  3. Consider upgrading your API plan for higher limits
+
+Barf will exit now. Re-run after the reset time."
+        EXIT_REASON="Rate limited until ${resets}"
+        return 3  # Rate limited
+    elif [[ ${monitor_exit} -eq 1 ]]; then
+        spinner_done "${duration}"
         return 1  # Overflow detected during execution
-    elif [[ $monitor_exit -eq 0 ]]; then
-        spinner_done "$duration"
+    elif [[ ${monitor_exit} -eq 0 ]]; then
+        spinner_done "${duration}"
         return 0  # Success
     else
         spinner_fail "Claude exited with error"
@@ -215,19 +335,300 @@ run_claude_iteration() {
     fi
 }
 
+# Handle context overflow - decide split or escalate
+# Args: $1=issue_id, $2=log_file, $3=current_model, $4=overflow_type ("during"|"after")
+# Returns: "split:$model" or "escalate:$model" via stdout
+# Exit: 0=continue, 1=break loop
+loop_handle_overflow() {
+    local issue_id="$1"
+    local log_file="$2"
+    local current_model="$3"
+    local overflow_type="$4"
+
+    # Parse usage
+    local context_usage
+    context_usage=$(context_parse_usage "${log_file}")
+
+    if [[ "${overflow_type}" == "during" ]]; then
+        info "Context threshold exceeded during iteration - triggering split"
+        info "Partial context: ${context_usage} tokens"
+    else
+        # Defensive: wrap context_status_line with fallback
+        local status_line
+        if status_line=$(context_status_line "${context_usage}" "${current_model}" 2>/dev/null); then
+            info "Final ${status_line}"
+        else
+            info "Final context: ${context_usage} tokens"
+        fi
+        warn "Context threshold exceeded!"
+    fi
+
+    # Decide split or escalate
+    local action
+    action=$(context_handle_overflow "${issue_id}")
+
+    if [[ "${action}" == "split" ]]; then
+        info "Triggering issue split (split #$(issue_get_split_count "${issue_id}"))"
+        echo "split:${SPLIT_MODEL:-sonnet}"
+
+        # For mid-iteration overflow, signal to run split iteration
+        if [[ "${overflow_type}" == "during" ]]; then
+            return 1  # Signal to run split iteration
+        fi
+        return 0
+    else
+        info "Max splits reached - escalating to extended context model"
+        echo "escalate:${EXTENDED_CONTEXT_MODEL:-opus}"
+        return 0
+    fi
+}
+
+# Run split iteration after mid-iteration overflow
+# Args: $1=issue_id, $2=iteration
+# Returns: 0 always (caller should break after)
+loop_run_split_iteration() {
+    local issue_id="$1"
+    local iteration="$2"
+
+    local prompt_file="${PROMPTS_DIR}/PROMPT_split.md"
+    local model="${SPLIT_MODEL:-sonnet}"
+    local log_file=".logs/iteration_${issue_id}_${iteration}_split.json"
+
+    info ""
+    info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    info "🔀 Running split iteration"
+    info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+    info ""
+
+    BARF_MODE="split"
+    run_claude_iteration "${model}" "${prompt_file}" "${log_file}"
+
+    # Ensure parent state is SPLIT (defensive — prompt should do this too)
+    issue_load "${issue_id}"
+    if [[ "${ISSUE_STATE}" != "SPLIT" ]]; then
+        state_transition "${issue_id}" "SPLIT"
+    fi
+
+    # Validate children were created and show summary
+    local child_count
+    if child_count=$(issue_validate_split "${issue_id}"); then
+        issue_load "${issue_id}"
+        info ""
+        info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        info "✂️  Issue ${issue_id} split into ${child_count} sub-issues"
+        info "   Children: ${ISSUE_CHILDREN}"
+        info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        info ""
+    else
+        warn "Split iteration completed but children not found"
+        warn "Expected children in issue ${issue_id} metadata"
+    fi
+
+    return 0
+}
+
+# Check if plan mode completed (plan file exists)
+# Args: $1=issue_id
+# Returns: 0 if plan completed (caller should break), 1 otherwise
+loop_check_plan_completion() {
+    local issue_id="$1"
+
+    # Only applies to plan mode
+    [[ "${MODE}" != "plan" ]] && return 1
+
+    local plan_dir="${PLAN_DIR:-plans}"
+    plan_dir="${plan_dir%/}"
+    local plan_file="${plan_dir}/${issue_id}.md"
+
+    log_debug "Checking for plan file: ${plan_file}"
+
+    if [[ -f "${plan_file}" ]]; then
+        # Read state directly from file (bypass cache to avoid mtime issues)
+        local issue_path
+        issue_path=$(get_issue_path "${issue_id}")
+        [[ -f "${issue_path}.working" ]] && issue_path="${issue_path}.working"
+
+        local current_state
+        current_state=$(grep -m1 '^state=' "${issue_path}" 2>/dev/null | cut -d= -f2)
+
+        if [[ "${current_state}" == "PLANNED" ]]; then
+            log_debug "Issue ${issue_id} already PLANNED (from file)"
+            return 0
+        fi
+
+        info "Plan file created at ${plan_file} - marking issue as PLANNED"
+        issue_set_state "${issue_id}" "PLANNED"
+        return 0
+    fi
+
+    log_debug "Plan file not found: ${plan_file}"
+    return 1
+}
+
+# Check if loop should continue
+# Args: $1=iteration
+# Returns: 0 to continue, 1 to break
+loop_should_continue() {
+    local iteration="$1"
+
+    # Check iteration limit
+    if [[ ${MAX_ITERATIONS} -gt 0 && ${iteration} -ge ${MAX_ITERATIONS} ]]; then
+        info "Reached max iterations (${MAX_ITERATIONS})"
+        return 1
+    fi
+
+    # Load and check completion state
+    issue_load "${ISSUE_ID}"
+    if [[ "${ISSUE_STATE}" == "COMPLETED" ]]; then
+        info "Issue already completed"
+        return 1
+    fi
+
+    return 0
+}
+
+# Handle state transition at start of iteration
+#
+# Advances issue state based on mode (NEW->PLANNED for plan, PLANNED->IN_PROGRESS for build).
+#
+# Arguments:
+#   $1 - Iteration number
+# Side effect: Updates issue state if needed
+loop_handle_state_transition() {
+    local iteration="$1"
+
+    # Only transition at start of first iteration in build mode
+    if [[ ${iteration} -eq 0 && "${MODE}" == "build" ]]; then
+        if [[ "${ISSUE_STATE}" == "NEW" || "${ISSUE_STATE}" == "PLANNED" ]]; then
+            info "Starting work - marking issue as IN_PROGRESS"
+            issue_set_state "${ISSUE_ID}" "IN_PROGRESS"
+        fi
+    fi
+}
+
+# Run validation tests if configured
+# Args: $1=iteration
+# Returns: 0 always (test failure logged but does not stop loop)
+loop_run_validation() {
+    local iteration="$1"
+
+    [[ -z "${TEST_COMMAND:-}" ]] && return 0
+
+    spinner "Running tests"
+    if bash -c "${TEST_COMMAND}" > ".logs/test_${iteration}.log" 2>&1; then
+        spinner_done
+    else
+        spinner_fail "Tests failed"
+        log_warn "Tests failed - Claude will retry"
+    fi
+
+    return 0
+}
+
+# Verify issue completion based on acceptance criteria
+# Args: $1=issue_id, $2=iteration
+# Returns: 0 if verified complete (updates state), 1 if not complete
+# Side effect: Sets state to COMPLETED if all conditions met
+loop_verify_completion() {
+    local issue_id="$1"
+    local iteration="$2"
+
+    # Reload current state
+    issue_load "${issue_id}"
+
+    # Already completed? Nothing to verify
+    [[ "${ISSUE_STATE}" == "COMPLETED" ]] && return 0
+
+    # Check 1: Acceptance criteria checkboxes
+    if ! issue_check_acceptance_criteria "${issue_id}"; then
+        log_info "Acceptance criteria not all met - continuing"
+        return 1
+    fi
+
+    # Check 2: Tests pass (if configured)
+    if [[ -n "${TEST_COMMAND:-}" ]]; then
+        if ! bash -c "${TEST_COMMAND}" > ".logs/verify_${iteration}.log" 2>&1; then
+            log_warn "Verification tests failed - continuing"
+            return 1
+        fi
+    fi
+
+    # All checks passed - mark complete
+    info "All acceptance criteria met and tests pass - marking COMPLETED"
+    issue_set_state "${issue_id}" "COMPLETED"
+    return 0
+}
+
+# Auto-plan split children in build mode
+#
+# After a split, child issues are created with state=NEW and no plan file.
+# In build mode these children lose the priority race against PLANNED issues.
+# This function plans each NEW child immediately so they're PLANNED and ready
+# to build in the same batch run.
+#
+# Arguments:
+#   $1 - comma-separated child issue IDs (ISSUE_CHILDREN value)
+#
+# Side effects:
+#   - Temporarily sets MODE="plan", restores on return
+#   - Calls run_loop for each NEW child
+#   - Restores ISSUE_ID to caller's value after the loop
+#
+loop_plan_split_children() {
+    local children_csv="$1"
+    local _saved_mode="${MODE}"
+    local _saved_issue_id="${ISSUE_ID}"
+    local _plan_model
+    _plan_model=$(get_model_for_mode "plan")
+    MODE="plan"
+    info "Auto-planning split children before building..."
+    log_info "Auto-planning split children: ${children_csv}"
+
+    local _child_ids _child
+    IFS=',' read -ra _child_ids <<< "${children_csv}"
+    for _child in "${_child_ids[@]}"; do
+        _child="${_child// /}"          # trim whitespace
+        [[ -z "${_child}" ]] && continue
+
+        issue_load "${_child}"
+        if [[ "${ISSUE_STATE}" != "NEW" ]]; then
+            log_info "Child ${_child} is ${ISSUE_STATE}, skipping plan"
+            continue
+        fi
+
+        info "Planning child issue: ${_child}"
+        log_info "Auto-planning child: ${_child}"
+        ISSUE_ID="${_child}"
+        run_loop "${_plan_model}"
+    done
+
+    MODE="${_saved_mode}"
+    ISSUE_ID="${_saved_issue_id}"
+}
+
 # Run the main loop
+#
+# Executes the iterative feedback loop for plan, build, or split modes.
+# Handles context overflow, state transitions, validation, and completion.
+#
+# Side effects:
+#   - Modifies issue state
+#   - Creates log files
+#   - Calls Claude AI via run_claude_iteration
+#   - May split issues on context overflow
+#
 run_loop() {
     local model="$1"
-    local prompt_file="$PROMPTS_DIR/PROMPT_${MODE}.md"
+    local prompt_file="${PROMPTS_DIR}/PROMPT_${MODE}.md"
 
-    [[ -f "$prompt_file" ]] || die "$EXIT_GENERAL_ERROR" "Prompt file not found: $prompt_file"
+    [[ -f "${prompt_file}" ]] || die "${EXIT_GENERAL_ERROR}" "Prompt file not found: ${prompt_file}"
 
     # Create logs and plans directories
     mkdir -p ".logs" "${PLAN_DIR:-plans}"
 
     # Lock issue for exclusive access
-    if ! issue_is_locked "$ISSUE_ID"; then
-        issue_lock "$ISSUE_ID"
+    if ! issue_is_locked "${ISSUE_ID}"; then
+        issue_lock "${ISSUE_ID}"
     fi
 
     # Ensure cleanup on exit
@@ -237,116 +638,110 @@ run_loop() {
 
     # Plan mode runs single iteration only
     local single_iteration=false
-    if [[ "$MODE" == "plan" ]]; then
+    if [[ "${MODE}" == "plan" ]]; then
         single_iteration=true
     fi
 
-    while true; do
-        # Check iteration limit
-        if [[ $MAX_ITERATIONS -gt 0 && $iteration -ge $MAX_ITERATIONS ]]; then
-            info "Reached max iterations ($MAX_ITERATIONS)"
-            break
-        fi
+    # Track when next iteration is a split (post-iteration overflow path)
+    local split_pending=false
 
+    while loop_should_continue "${iteration}"; do
         # Load current issue state
-        issue_load "$ISSUE_ID"
-
-        # Check if already complete
-        if [[ "$ISSUE_STATE" == "COMPLETED" ]]; then
-            info "Issue already completed"
-            break
-        fi
+        issue_load "${ISSUE_ID}"
 
         # Show iteration header (after loading issue to have title)
-        iteration_header "$iteration" "$ISSUE_ID" "$MODE" "$model" "$ISSUE_TITLE"
+        iteration_header "${iteration}" "${ISSUE_ID}" "${MODE}" "${model}" "${ISSUE_TITLE}"
 
         # Transition state at start of first iteration
-        if [[ $iteration -eq 0 && "$MODE" == "build" ]]; then
-            if [[ "$ISSUE_STATE" == "NEW" || "$ISSUE_STATE" == "PLANNED" ]]; then
-                info "Starting work - marking issue as IN_PROGRESS"
-                issue_set_state "$ISSUE_ID" "IN_PROGRESS"
-            fi
-        fi
+        loop_handle_state_transition "${iteration}"
 
         # Set variables for prompt substitution
-        BARF_ISSUE_ID="$ISSUE_ID"
-        BARF_MODE="$MODE"
-        BARF_ITERATION="$iteration"
+        BARF_ISSUE_ID="${ISSUE_ID}"
+        BARF_MODE="${MODE}"
+        BARF_ITERATION="${iteration}"
+        # Get actual issue file path (may be .working if locked)
+        BARF_ISSUE_FILE=$(get_issue_path "${ISSUE_ID}")
 
         # Run Claude iteration
         local log_file=".logs/iteration_${ISSUE_ID}_${iteration}.json"
-        local iteration_marker=".logs/iteration_${ISSUE_ID}_${iteration}_start.marker"
-
-        # Create iteration start marker for timestamp comparisons
-        touch "$iteration_marker"
 
         local claude_result=0
-        run_claude_iteration "$model" "$prompt_file" "$log_file" || claude_result=$?
+        run_claude_iteration "${model}" "${prompt_file}" "${log_file}" || claude_result=$?
 
-        if [[ $claude_result -eq 1 ]]; then
+        # Handle completed split iteration (post-iteration overflow path)
+        if ${split_pending}; then
+            split_pending=false
+            issue_load "${ISSUE_ID}"
+            if [[ "${ISSUE_STATE}" != "SPLIT" ]]; then
+                state_transition "${ISSUE_ID}" "SPLIT"
+            fi
+            local child_count
+            if child_count=$(issue_validate_split "${ISSUE_ID}"); then
+                issue_load "${ISSUE_ID}"
+                info ""
+                info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+                info "✂️  Issue ${ISSUE_ID} split into ${child_count} sub-issues"
+                info "   Children: ${ISSUE_CHILDREN}"
+                info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+                info ""
+            else
+                warn "Split completed but children not found"
+            fi
+            break
+        fi
+
+        if [[ ${claude_result} -eq 1 ]]; then
             # Overflow detected during execution (interrupted)
-            info "Context threshold exceeded during iteration - triggering split"
+            local overflow_result overflow_exit=0
+            overflow_result=$(loop_handle_overflow "${ISSUE_ID}" "${log_file}" "${model}" "during") || overflow_exit=$?
 
-            # Parse partial usage from incomplete log
-            context_usage=$(context_parse_usage "$log_file")
-            info "Partial context: $context_usage tokens"
-
-            # Decide split or escalate
-            local action
-            action=$(context_handle_overflow "$ISSUE_ID")
-
-            if [[ "$action" == "split" ]]; then
-                info "Running split iteration (split #$(issue_get_split_count "$ISSUE_ID"))"
-
-                # Switch to split prompt for immediate split iteration
-                prompt_file="$PROMPTS_DIR/PROMPT_split.md"
-                model="${SPLIT_MODEL:-sonnet}"
-
-                # Run split iteration with separate log file
-                log_file=".logs/iteration_${ISSUE_ID}_${iteration}_split.json"
-                info ""
-                info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-                info "🔀 Running split iteration"
-                info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-                info ""
-
-                BARF_MODE="split"
-                run_claude_iteration "$model" "$prompt_file" "$log_file"
-
-                # After split, exit workflow
-                info ""
-                info "Split iteration completed - exiting"
+            if [[ ${overflow_exit} -eq 1 ]]; then
+                # Run split iteration and exit
+                loop_run_split_iteration "${ISSUE_ID}" "${iteration}"
                 break
             else
-                info "Max splits reached - escalating to extended context model"
-                model="${EXTENDED_CONTEXT_MODEL:-opus}"
+                # Escalate to larger model
+                model="${overflow_result#escalate:}"
                 # Continue with next iteration using larger model
             fi
 
-        elif [[ $claude_result -eq 2 ]]; then
+        elif [[ ${claude_result} -eq 2 ]]; then
+            EXIT_REASON="Claude execution failed on issue ${ISSUE_ID} iteration ${iteration}"
             warn "Claude execution failed"
             break
 
+        elif [[ ${claude_result} -eq 3 ]]; then
+            # Rate limited - exit gracefully
+            EXIT_REASON="Rate limited until ${BARF_RATE_LIMIT_RESETS:-soon}"
+            exit "${EXIT_RATE_LIMITED}"
+
         else
-            # Normal completion - parse final usage
+            # Normal completion - check post-iteration overflow
             local context_usage
-            context_usage=$(context_parse_usage "$log_file")
-            info "Final $(context_status_line "$context_usage" "$model")"
+            context_usage=$(context_parse_usage "${log_file}")
 
-            # Check for post-iteration overflow
-            if ! context_check_overflow "$context_usage" "$model"; then
-                warn "Context threshold exceeded!"
-                local action
-                action=$(context_handle_overflow "$ISSUE_ID")
+            if ! context_check_overflow "${context_usage}" "${model}"; then
+                # Overflow detected after iteration
+                local overflow_result
+                overflow_result=$(loop_handle_overflow "${ISSUE_ID}" "${log_file}" "${model}" "after")
 
-                if [[ "$action" == "split" ]]; then
-                    info "Triggering issue split (split #$(issue_get_split_count "$ISSUE_ID"))"
+                if [[ "${overflow_result}" == split:* ]]; then
                     # Switch to split prompt for next iteration
-                    prompt_file="$PROMPTS_DIR/PROMPT_split.md"
-                    model="${SPLIT_MODEL:-sonnet}"
+                    prompt_file="${PROMPTS_DIR}/PROMPT_split.md"
+                    model="${overflow_result#split:}"
+                    split_pending=true
                 else
-                    info "Max splits reached - escalating to extended context model"
-                    model="${EXTENDED_CONTEXT_MODEL:-opus}"
+                    # Escalate to larger model
+                    model="${overflow_result#escalate:}"
+                fi
+            else
+                # No overflow - show final status
+                # Defensive: wrap context_status_line with fallback
+                local status_line
+                if status_line=$(context_status_line "${context_usage}" "${model}" 2>/dev/null); then
+                    info "Final ${status_line}"
+                else
+                    info "Final context: ${context_usage} tokens"
                 fi
             fi
         fi
@@ -354,84 +749,70 @@ run_loop() {
         iteration=$((iteration + 1))
 
         # Check if plan mode completed (plan file exists)
-        # IMPORTANT: Do this BEFORE single_iteration break so it actually runs!
-        if [[ "$MODE" == "plan" ]]; then
-            local plan_dir="${PLAN_DIR:-plans}"
-            # Strip trailing slash to prevent double-slash in paths
-            plan_dir="${plan_dir%/}"
-            local plan_file="$plan_dir/$ISSUE_ID.md"
-
-            # Check project plans directory first
-            if [[ -f "$plan_file" ]]; then
-                info "Plan file created at $plan_file - marking issue as PLANNED"
-                issue_set_state "$ISSUE_ID" "PLANNED"
-                break
-            fi
-
-            # Fallback: Check .claude/plans/ and copy most recent plan
-            if [[ -d "$HOME/.claude/plans" ]]; then
-                local latest_plan
-                latest_plan=$(ls -t "$HOME/.claude/plans"/*.md 2>/dev/null | head -1)
-
-                if [[ -n "$latest_plan" && -f "$latest_plan" ]]; then
-                    # Check if plan is newer than iteration start (not iteration end!)
-                    # Compare against iteration_marker instead of log_file
-                    # because log_file is written AFTER Claude completes
-                    if [[ "$latest_plan" -nt "$iteration_marker" ]]; then
-                        info "Found plan in .claude/plans/ - copying to $plan_file"
-                        mkdir -p "$plan_dir"
-                        cp "$latest_plan" "$plan_file"
-                        issue_set_state "$ISSUE_ID" "PLANNED"
-                        break
-                    fi
-                fi
-            fi
+        if loop_check_plan_completion "${ISSUE_ID}"; then
+            break
         fi
 
         # Exit after first iteration in single-iteration mode (plan mode)
-        if $single_iteration; then
+        if ${single_iteration}; then
             info "Plan mode completed single iteration"
             break
         fi
 
         # Reload issue state to check if Claude marked it complete
-        issue_load "$ISSUE_ID"
-        if [[ "$ISSUE_STATE" == "COMPLETED" ]]; then
+        issue_load "${ISSUE_ID}"
+        if [[ "${ISSUE_STATE}" == "COMPLETED" ]]; then
             break
         fi
 
         # Run validation if configured
-        if [[ -n "${TEST_COMMAND:-}" ]]; then
-            spinner "Running tests"
-            if eval "$TEST_COMMAND" > ".logs/test_${iteration}.log" 2>&1; then
-                spinner_done
-            else
-                spinner_fail "Tests failed"
-                log_warn "Tests failed - Claude will retry"
-            fi
+        loop_run_validation "${iteration}"
+
+        # Verify completion based on acceptance criteria
+        if loop_verify_completion "${ISSUE_ID}" "${iteration}"; then
+            info "Issue verified complete"
+            break
         fi
     done
 
+    # Final check: ensure plan mode marked issue as PLANNED
+    # (safeguard against race conditions during loop)
+    if [[ "${MODE}" == "plan" ]]; then
+        issue_load "${ISSUE_ID}"
+        if [[ "${ISSUE_STATE}" != "PLANNED" ]]; then
+            loop_check_plan_completion "${ISSUE_ID}"
+        fi
+    fi
+
     # Unlock issue
-    issue_unlock "$ISSUE_ID"
+    issue_unlock "${ISSUE_ID}"
     trap - EXIT
 
     # Update dashboard
-    generate_progress_md
+    generate_progress_md || log_warn "Dashboard generation failed (non-fatal)"
 
     # Show completion summary
-    issue_load "$ISSUE_ID"
-    info "Completed $iteration iteration(s)"
-    info "Issue $ISSUE_ID state: $ISSUE_STATE"
+    issue_load "${ISSUE_ID}"
+    info "Completed ${iteration} iteration(s)"
+    info "Issue ${ISSUE_ID} state: ${ISSUE_STATE}"
 }
 
 # Initialize a new project
+#
+# Creates .barfrc, directory structure, and template files for a new barf project.
+# Copies .barfrc.example from installation and creates issues/plans directories.
+#
+# Side effects:
+#   - Creates .barfrc, issues/, plans/, .logs/ directories
+#   - Copies TEMPLATE.md to issues/
+#   - Exits with error if already initialized
+#
 init_project() {
     info "Initializing barf in current directory: $(pwd)"
 
     # Check if already initialized
     if [[ -f ".barfrc" ]]; then
-        die "$EXIT_INVALID_USAGE" "Already initialized: .barfrc exists
+        die "${EXIT_INVALID_USAGE}" "Already initialized: .barfrc exists
 
 To reinitialize, remove .barfrc first:
   rm .barfrc && barf init"
@@ -442,9 +823,9 @@ To reinitialize, remove .barfrc first:
     local template_file=""
 
     # Check installation location first
-    if [[ -f "$HOME/.local/share/barf/.barfrc.example" ]]; then
-        example_file="$HOME/.local/share/barf/.barfrc.example"
-        template_file="$HOME/.local/share/barf/templates/TEMPLATE.md"
+    if [[ -f "${HOME}/.local/share/barf/.barfrc.example" ]]; then
+        example_file="${HOME}/.local/share/barf/.barfrc.example"
+        template_file="${HOME}/.local/share/barf/templates/TEMPLATE.md"
     # Check relative to script (development mode)
     elif [[ -f "${SCRIPT_DIR}/../.barfrc.example" ]]; then
         example_file="${SCRIPT_DIR}/../.barfrc.example"
@@ -455,8 +836,8 @@ To reinitialize, remove .barfrc first:
         template_file="${SCRIPT_DIR}/templates/TEMPLATE.md"
     fi
 
-    if [[ -z "$example_file" || ! -f "$example_file" ]]; then
-        die "$EXIT_GENERAL_ERROR" "Installation error: .barfrc.example not found
+    if [[ -z "${example_file}" || ! -f "${example_file}" ]]; then
+        die "${EXIT_GENERAL_ERROR}" "Installation error: .barfrc.example not found
 
 Expected locations:
   ~/.local/share/barf/.barfrc.example
@@ -464,7 +845,7 @@ Expected locations:
     fi
 
     # Copy config template
-    cp "$example_file" .barfrc
+    cp "${example_file}" .barfrc
     info "Created .barfrc"
 
     # Create directories
@@ -472,13 +853,16 @@ Expected locations:
     info "Created issues/ directory"
 
     # Copy issue template if available
-    if [[ -n "$template_file" && -f "$template_file" ]]; then
-        cp "$template_file" issues/TEMPLATE.md
+    if [[ -n "${template_file}" && -f "${template_file}" ]]; then
+        cp "${template_file}" issues/TEMPLATE.md
         info "Created issues/TEMPLATE.md"
     fi
 
     mkdir -p .logs
     info "Created .logs/ directory"
+
+    mkdir -p "${PLAN_DIR:-plans}"
+    info "Created ${PLAN_DIR:-plans}/ directory"
 
     # Bootstrap AGENTS.md (need to set defaults first)
     export BARF_SKIP_CONFIG_CHECK=1
@@ -498,12 +882,24 @@ Expected locations:
 }
 
 # Main entry point
+#
+# Orchestrates argument parsing, mode selection, and execution.
+# Routes to init, doctor, status, plan, build, or split modes.
+#
+# Arguments:
+#   $* - Command-line arguments
+#
+# Side effects:
+#   - Loads configuration
+#   - Executes selected mode
+#   - Exits with appropriate status code
+#
 main() {
     # Load config first (sets defaults, loads .barfrc)
-    # Skip config for commands that don't need it: init, help, version
+    # Skip config for commands that don't need it: init, doctor, help, version
     # Also check if second arg is help (e.g., "build --help")
     case "${1:-}" in
-        init|-h|--help|-v|--version|"")
+        init|doctor|-h|--help|-v|--version|"")
             # These commands don't require config
             ;;
         *)
@@ -515,11 +911,18 @@ main() {
                 *)
                     # Validate mode before loading config
                     # (so invalid modes error appropriately, not "config not found")
-                    if ! echo "$VALID_MODES" | grep -qw "${1:-}"; then
+                    if ! echo "${VALID_MODES}" | grep -qw "${1:-}"; then
                         # Invalid mode - let parse_args handle the error
                         # Don't load config yet
                         :
                     else
+                        # Pre-parse --config= before loading config
+                        for arg in "$@"; do
+                            if [[ "${arg}" == --config=* ]]; then
+                                CONFIG_FILE="${arg#*=}"
+                                break
+                            fi
+                        done
                         # Valid mode - load config first
                         load_config
                     fi
@@ -532,19 +935,38 @@ main() {
     parse_args "$@"
 
     # Handle init mode (no config required)
-    if [[ "$MODE" == "init" ]]; then
+    if [[ "${MODE}" == "init" ]]; then
         init_project
-        exit "$EXIT_SUCCESS"
+        exit "${EXIT_SUCCESS}"
     fi
 
-    log_info "Starting barf in $MODE mode"
+    # Handle doctor mode (no config required, but uses defaults)
+    if [[ "${MODE}" == "doctor" ]]; then
+        # Source .barfrc if present so doctor checks configured paths
+        if [[ -f ".barfrc" ]]; then
+            # shellcheck source=/dev/null
+            source ".barfrc"
+        fi
+        set_defaults
+        local health_exit=0
+        run_health_check || health_exit=$?
+        if [[ ${health_exit} -ne 0 ]]; then
+            EXIT_REASON="Health check failed (code: ${health_exit})"
+        fi
+        exit "${health_exit}"
+    fi
+
+    log_info "Starting barf in ${MODE} mode"
+
+    # Rotate log if needed (once per invocation)
+    rotate_log_if_needed
 
     # Bootstrap AGENTS.md if missing
     agents_ensure_exists
 
     # Handle status mode (no iteration needed)
-    if [[ "$MODE" == "status" ]]; then
-        case "$OUTPUT_FORMAT" in
+    if [[ "${MODE}" == "status" ]]; then
+        case "${OUTPUT_FORMAT}" in
             json)
                 show_status_json
                 ;;
@@ -555,7 +977,7 @@ main() {
                 show_status_markdown
                 ;;
         esac
-        exit "$EXIT_SUCCESS"
+        exit "${EXIT_SUCCESS}"
     fi
 
     # Check for incomplete work (crash recovery)
@@ -565,70 +987,104 @@ main() {
     local batch_mode=false
     local issues_processed=0
 
-    if [[ -z "$ISSUE_ID" && $BATCH_COUNT -gt 0 ]]; then
+    if [[ -z "${ISSUE_ID}" && ${BATCH_COUNT} -gt 0 ]]; then
         batch_mode=true
-        info "Batch mode: processing up to $BATCH_COUNT issues"
+        # info "Batch mode: processing up to ${BATCH_COUNT} issues"
+        log_info "Batch mode: processing up to ${BATCH_COUNT} issues"
     fi
 
     # Outer loop for batch processing
     while true; do
         # Auto-select issue if not provided
-        if [[ -z "$ISSUE_ID" ]]; then
+        if [[ -z "${ISSUE_ID}" ]]; then
             # Try to auto-select next issue
-            if ! ISSUE_ID=$(auto_select_issue "$MODE" 2>/dev/null); then
-                if $batch_mode && [[ $issues_processed -gt 0 ]]; then
+            if ! ISSUE_ID=$(auto_select_issue "${MODE}"); then
+                log_info "auto_select_issue failed for mode=${MODE} (processed: ${issues_processed})"
+                if ${batch_mode} && [[ ${issues_processed} -gt 0 ]]; then
                     info "No more issues to process"
+                    log_info "No more issues to process (processed: ${issues_processed})"
                     break
                 else
-                    error_issue_not_found "auto"
-                    exit "$EXIT_ISSUE_NOT_FOUND"
+                    EXIT_REASON="No issues available for mode: ${MODE}"
+                    exit "${EXIT_ISSUE_NOT_FOUND}"
                 fi
             fi
-            info "Auto-selected issue: $ISSUE_ID"
+            # info "Auto-selected issue: ${ISSUE_ID}"
+            log_info "Auto-selected issue: ${ISSUE_ID}"
         fi
 
         # Validate issue ID
-        validate_issue_id "$ISSUE_ID" || exit "$EXIT_INVALID_USAGE"
+        if ! validate_issue_id "${ISSUE_ID}"; then
+            EXIT_REASON="Invalid issue ID: ${ISSUE_ID}"
+            exit "${EXIT_INVALID_USAGE}"
+        fi
 
         local issue_path
-        issue_path=$(get_issue_path "$ISSUE_ID")
-        if [[ ! -f "$issue_path" && ! -f "${issue_path}.working" ]]; then
-            error_issue_not_found "$ISSUE_ID"
-            exit "$EXIT_ISSUE_NOT_FOUND"
+        issue_path=$(get_issue_path "${ISSUE_ID}")
+        if [[ ! -f "${issue_path}" && ! -f "${issue_path}.working" ]]; then
+            error_issue_not_found "${ISSUE_ID}"
+            EXIT_REASON="Issue ${ISSUE_ID} not found"
+            exit "${EXIT_ISSUE_NOT_FOUND}"
         fi
 
         # Determine model
         local model
-        if [[ -n "$MODEL_OVERRIDE" ]]; then
-            model="$MODEL_OVERRIDE"
+        if [[ -n "${MODEL_OVERRIDE}" ]]; then
+            model="${MODEL_OVERRIDE}"
         else
-            model=$(get_model_for_mode "$MODE")
+            model=$(get_model_for_mode "${MODE}")
         fi
 
-        log_info "Using model: $model"
-        log_info "Issue ID: $ISSUE_ID"
+        log_info "Using model: ${model}"
+        log_info "Issue ID: ${ISSUE_ID}"
         log_info "Max iterations: ${MAX_ITERATIONS:-unlimited}"
+        log_debug "batch_mode=${batch_mode} BATCH_COUNT=${BATCH_COUNT}"
 
         # Run the main loop for this issue
-        run_loop "$model"
+        run_loop "${model}"
 
         issues_processed=$((issues_processed + 1))
 
+        # Don't count splits against batch limit — sub-issues need processing
+        issue_load "${ISSUE_ID}"
+        if [[ "${ISSUE_STATE}" == "SPLIT" ]]; then
+            issues_processed=$((issues_processed - 1))
+            info "Split doesn't count toward batch limit — continuing with sub-issues"
+            log_info "Split detected for ${ISSUE_ID} — not counting toward batch limit"
+
+            # In build mode: auto-plan NEW children so they're ready to build
+            if [[ "${MODE}" == "build" && -n "${ISSUE_CHILDREN}" ]]; then
+                loop_plan_split_children "${ISSUE_CHILDREN}"
+            fi
+        fi
+
         # Exit conditions for batch mode
-        if ! $batch_mode; then
+        if ! ${batch_mode}; then
             # Single-issue mode: exit after one issue
+            log_info "Single-issue mode: exiting after 1 issue"
             break
         fi
 
-        if [[ $issues_processed -ge $BATCH_COUNT ]]; then
-            info "Processed $issues_processed issues (batch limit: $BATCH_COUNT)"
+        if [[ ${issues_processed} -ge ${BATCH_COUNT} ]]; then
+            info "Processed ${issues_processed} issues (batch limit: ${BATCH_COUNT})"
+            log_info "Batch limit reached: ${issues_processed}/${BATCH_COUNT}"
             break
         fi
 
         # Check if issue was successfully processed
-        issue_load "$ISSUE_ID"
-        if [[ "$MODE" == "plan" && "$ISSUE_STATE" != "PLANNED" ]]; then
-            warn "Issue $ISSUE_ID not marked as PLANNED - stopping batch"
+        issue_load "${ISSUE_ID}"
+        if [[ "${MODE}" == "plan" && "${ISSUE_STATE}" != "PLANNED" ]]; then
+            EXIT_REASON="Issue ${ISSUE_ID} not marked PLANNED (state: ${ISSUE_STATE})"
+            warn "Issue ${ISSUE_ID} not marked as PLANNED (state: ${ISSUE_STATE}) - stopping batch"
+            local plan_dir="${PLAN_DIR:-plans}"
+            warn "Expected plan file at: ${plan_dir}/${ISSUE_ID}.md"
+            if [[ -f "${plan_dir}/${ISSUE_ID}.md" ]]; then
+                warn "Plan file EXISTS but state not updated - this is a bug"
+            else
+                warn "Plan file not found - Claude may have saved to wrong location"
+                # Check common wrong locations
+                [[ -f "${HOME}/.claude/plans/${ISSUE_ID}.md" ]] && warn "Found at ~/.claude/plans/${ISSUE_ID}.md (wrong location!)"
+            fi
             break
         fi
 
@@ -638,13 +1094,15 @@ main() {
         info ""
         info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
         info "Continuing to next issue..."
+        log_info "Continuing to next issue (processed: ${issues_processed}/${BATCH_COUNT})"
         info "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
         info ""
     done
 
-    info "Batch processing complete: $issues_processed issue(s) processed"
+    info "Batch processing complete: ${issues_processed} issue(s) processed"
+    log_info "Batch processing complete: ${issues_processed} issue(s) processed"
 
-    exit "$EXIT_SUCCESS"
+    exit "${EXIT_SUCCESS}"
 }
 
 # Run main

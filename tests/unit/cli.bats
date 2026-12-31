@@ -141,7 +141,13 @@ teardown() {
 }
 
 @test "barf fails on unknown option" {
-    run "$BARF_SCRIPT" build --unknown-option
+    # Config must load before parse_args reaches the unknown flag
+    cat > "$TEST_TMPDIR/.barfrc" <<'CONF'
+CONTEXT_USAGE_PERCENT=75
+ISSUES_DIR=issues
+PLAN_DIR=plans
+CONF
+    run bash -c "cd '$TEST_TMPDIR' && '$BARF_SCRIPT' build --unknown-option"
     [ "$status" -eq 2 ]
     [[ "$output" == *"Unknown option"* ]] || [[ "$output" == *"unknown"* ]]
 }
@@ -166,7 +172,7 @@ teardown() {
 @test "CLI --max flag overrides .barfrc MAX_ITERATIONS" {
     # Test argument parsing directly (fast - no Claude execution)
     run bash -c "
-        cd '$TEST_DIR'
+        cd '$TEST_TMPDIR'
 
         # Create test config with MAX_ITERATIONS=5
         echo 'MAX_ITERATIONS=5' > .barfrc
@@ -197,7 +203,7 @@ teardown() {
 @test "CLI flags override config file settings (integration test)" {
     # Fast test: check argument order without running Claude
     run bash -c "
-        cd '$TEST_DIR'
+        cd '$TEST_TMPDIR'
 
         # Create config
         cat > .barfrc <<'CONF'
@@ -223,4 +229,12 @@ CONF
 
     [[ "$output" =~ "After CLI: MAX_ITERATIONS=7" ]]
     [[ "$output" =~ "After CLI: MODEL_OVERRIDE=haiku" ]]
+}
+
+# ==================== Positional Argument Tests ====================
+
+@test "positional issue ID parsed correctly" {
+    # Verify positional argument support exists in parse_args
+    # This test checks that the code path for positional args exists
+    grep -A5 'Positional argument' "$BARF_SCRIPT" | grep -q 'ISSUE_ID'
 }

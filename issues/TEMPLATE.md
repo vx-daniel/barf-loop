@@ -5,8 +5,6 @@ state=NEW
 # Valid states: NEW, INTERVIEWED, PLANNED, IN_PROGRESS, COMPLETED, STUCK, SPLIT
 parent=
 children=
-created=YYYY-MM-DD
-updated=YYYY-MM-DD
 split_count=0
 ---
 

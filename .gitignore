@@ -1,1 +1,16 @@
-.logs/*
+# Logs and locks
+.logs/
+.locks/
+.logs/barf.log
+
+# Coverage reports
+coverage/
+
+# Editor files
+*.swp
+*~
+.*.swp
+
+# OS files
+.DS_Store
+Thumbs.db

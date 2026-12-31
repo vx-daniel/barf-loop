@@ -5,8 +5,8 @@ load '../helpers/test_helper'
 
 setup() {
     setup_test_env
-    load_lib "errors"
-    load_lib "log"
+    # NOTE: Do NOT load_lib "errors" or "log" in setup — their traps break bats
+    load_lib "constants"
     load_lib "core"
 }
 
@@ -17,28 +17,76 @@ teardown() {
 # Bash version check
 @test "check_bash_version succeeds on bash 4+" {
     # We're running in bash 4+, so this should pass
-    run check_bash_version
+    run bash -c "
+        source '$LIB_DIR/errors.sh'
+        source '$LIB_DIR/log.sh'
+        source '$LIB_DIR/constants.sh'
+        source '$LIB_DIR/core.sh'
+        export LOG_FILE='$LOG_FILE'
+        check_bash_version
+    "
     [ "$status" -eq 0 ]
+}
+
+@test "check_bash_version fails when MIN_BASH_MAJOR_VERSION exceeds current" {
+    # Set min version higher than any current bash to trigger failure
+    run bash -c '
+        source "'"$LIB_DIR"'/errors.sh"
+        source "'"$LIB_DIR"'/log.sh"
+        MIN_BASH_MAJOR_VERSION=99
+        source "'"$LIB_DIR"'/core.sh"
+        check_bash_version
+    '
+    [ "$status" -ne 0 ]
+    [[ "$output" == *"Bash 4.0+ required"* ]]
 }
 
 # require_command
 @test "require_command succeeds for existing command" {
-    run require_command "bash"
+    run bash -c "
+        source '$LIB_DIR/errors.sh'
+        source '$LIB_DIR/log.sh'
+        source '$LIB_DIR/constants.sh'
+        source '$LIB_DIR/core.sh'
+        export LOG_FILE='$LOG_FILE'
+        require_command 'bash'
+    "
     [ "$status" -eq 0 ]
 }
 
 @test "require_command fails for missing command" {
-    run require_command "nonexistent_command_12345"
+    run bash -c "
+        source '$LIB_DIR/errors.sh'
+        source '$LIB_DIR/log.sh'
+        source '$LIB_DIR/constants.sh'
+        source '$LIB_DIR/core.sh'
+        export LOG_FILE='$LOG_FILE'
+        require_command 'nonexistent_command_12345'
+    "
     [ "$status" -ne 0 ]
 }
 
 @test "require_command error includes command name" {
-    run require_command "nonexistent_cmd"
+    run bash -c "
+        source '$LIB_DIR/errors.sh'
+        source '$LIB_DIR/log.sh'
+        source '$LIB_DIR/constants.sh'
+        source '$LIB_DIR/core.sh'
+        export LOG_FILE='$LOG_FILE'
+        require_command 'nonexistent_cmd'
+    "
     [[ "$output" == *"nonexistent_cmd"* ]]
 }
 
 @test "require_command error suggests install" {
-    run require_command "missing_tool"
+    run bash -c "
+        source '$LIB_DIR/errors.sh'
+        source '$LIB_DIR/log.sh'
+        source '$LIB_DIR/constants.sh'
+        source '$LIB_DIR/core.sh'
+        export LOG_FILE='$LOG_FILE'
+        require_command 'missing_tool'
+    "
     [[ "$output" == *"install"* ]]
 }
 
@@ -48,7 +96,7 @@ teardown() {
         skip "jq not installed"
     fi
     # Should not fail if jq is present
-    run bash -c "source '$LIB_DIR/errors.sh'; source '$LIB_DIR/log.sh'; export LOG_FILE='$LOG_FILE'; source '$LIB_DIR/core.sh'; check_dependencies"
+    run bash -c "source '$LIB_DIR/errors.sh'; source '$LIB_DIR/log.sh'; source '$LIB_DIR/constants.sh'; export LOG_FILE='$LOG_FILE'; source '$LIB_DIR/core.sh'; check_dependencies"
     [ "$status" -eq 0 ]
 }
 
@@ -135,6 +183,11 @@ EOF
 
 @test "validate_issue_id accepts valid ID '123-45'" {
     run validate_issue_id "123-45"
+    [ "$status" -eq 0 ]
+}
+
+@test "validate_issue_id accepts alphanumeric ID 'PH1-S2-CRUD'" {
+    run validate_issue_id "PH1-S2-CRUD"
     [ "$status" -eq 0 ]
 }
 

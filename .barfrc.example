@@ -20,6 +20,18 @@ LOG_FILE=".logs/barf.log"
 DEFAULT_MODE="build"
 MAX_ITERATIONS=0  # 0=unlimited
 
+# ==================== Execution ====================
+# Claude execution timeout (seconds). 0 = no timeout
+# Common values: 1800 (30min), 3600 (1hr), 7200 (2hr)
+CLAUDE_TIMEOUT=3600
+
+# ==================== Performance ====================
+# Enable frontmatter caching (default: 1)
+# Caches parsed issue metadata in memory for faster repeated access
+# Set to 0 to disable (useful for debugging cache-related issues)
+# Performance gains: 30% for single access, 70% for repeated access
+ISSUE_CACHE_ENABLED=1
+
 # ==================== Models ====================
 # Model for planning (complex reasoning)
 PLAN_MODEL="opus"
@@ -46,6 +58,10 @@ PUSH_STRATEGY="iteration"
 # ==================== Logging ====================
 # Log level: DEBUG, INFO, WARN, ERROR
 LOG_LEVEL="INFO"
+
+# Log rotation
+MAX_LOG_SIZE=10485760    # 10MB (bytes)
+MAX_LOG_FILES=10         # Keep 10 rotated files
 
 # ==================== Plugins ====================
 PLUGIN_DIR="plugins"

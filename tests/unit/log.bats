@@ -110,3 +110,105 @@ teardown() {
     log INFO 'Special: $var "quoted" `backtick`'
     assert_file_contains "$LOG_FILE" 'Special:'
 }
+
+# Log rotation tests
+@test "rotate_log_if_needed does nothing for small files" {
+    echo "small log" > "$LOG_FILE"
+    export MAX_LOG_SIZE=10485760
+
+    rotate_log_if_needed "$LOG_FILE"
+
+    # Original file should still exist, no rotated files
+    assert_file_exists "$LOG_FILE"
+    [ ! -f "${LOG_FILE}.1" ]
+}
+
+@test "rotate_log_if_needed does nothing for nonexistent files" {
+    export MAX_LOG_SIZE=1000
+
+    rotate_log_if_needed "$LOG_FILE"
+
+    # Should not create any files
+    [ ! -f "$LOG_FILE" ]
+    [ ! -f "${LOG_FILE}.1" ]
+}
+
+@test "rotate_log_if_needed rotates large files" {
+    # Create a file larger than max size
+    export MAX_LOG_SIZE=1000
+    dd if=/dev/zero of="$LOG_FILE" bs=1 count=2000 2>/dev/null
+
+    rotate_log_if_needed "$LOG_FILE"
+
+    # Should have rotated to .1 and created new empty file
+    assert_file_exists "$LOG_FILE"
+    assert_file_exists "${LOG_FILE}.1"
+
+    # New file should be empty (just touch)
+    [ ! -s "$LOG_FILE" ]
+
+    # Rotated file should have content
+    [ -s "${LOG_FILE}.1" ]
+}
+
+@test "rotate_log_if_needed shifts existing rotated files" {
+    export MAX_LOG_SIZE=100
+    export MAX_LOG_FILES=5
+
+    # Create initial log and rotated files
+    echo "current" > "$LOG_FILE"
+    echo "old1" > "${LOG_FILE}.1"
+    echo "old2" > "${LOG_FILE}.2"
+
+    # Make current file large enough to trigger rotation
+    dd if=/dev/zero of="$LOG_FILE" bs=1 count=200 2>/dev/null
+
+    rotate_log_if_needed "$LOG_FILE"
+
+    # Check shifting occurred
+    assert_file_exists "${LOG_FILE}.1"
+    assert_file_exists "${LOG_FILE}.2"
+    assert_file_exists "${LOG_FILE}.3"
+
+    # .2 should now contain what was in .1
+    grep -q "old1" "${LOG_FILE}.2"
+
+    # .3 should contain what was in .2
+    grep -q "old2" "${LOG_FILE}.3"
+}
+
+@test "rotate_log_if_needed removes oldest when max reached" {
+    export MAX_LOG_SIZE=100
+    export MAX_LOG_FILES=3
+
+    # Create max number of rotated files
+    dd if=/dev/zero of="$LOG_FILE" bs=1 count=200 2>/dev/null
+    echo "file1" > "${LOG_FILE}.1"
+    echo "file2" > "${LOG_FILE}.2"
+    echo "file3" > "${LOG_FILE}.3"
+
+    rotate_log_if_needed "$LOG_FILE"
+
+    # .3 (old oldest) should be removed
+    # New .3 should exist (old .2 shifted)
+    assert_file_exists "${LOG_FILE}.3"
+    grep -q "file2" "${LOG_FILE}.3"
+
+    # Should not have .4
+    [ ! -f "${LOG_FILE}.4" ]
+}
+
+@test "rotate_log_if_needed uses custom max_size" {
+    # Create a 500 byte file
+    dd if=/dev/zero of="$LOG_FILE" bs=1 count=500 2>/dev/null
+
+    # Set max to 1000 - should not rotate
+    export MAX_LOG_SIZE=1000
+    rotate_log_if_needed "$LOG_FILE"
+    [ ! -f "${LOG_FILE}.1" ]
+
+    # Set max to 100 - should rotate
+    export MAX_LOG_SIZE=100
+    rotate_log_if_needed "$LOG_FILE"
+    assert_file_exists "${LOG_FILE}.1"
+}

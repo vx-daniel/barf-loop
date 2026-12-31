@@ -1,0 +1,36 @@
+# Shellcheck configuration for barf
+# See: https://www.shellcheck.net/
+
+# === Disabled Checks (False Positives) ===
+
+# SC2034: Variable appears unused
+# Reason: Many variables are exported or sourced, appear unused locally
+disable=SC2034
+
+# SC1090: Can't follow non-constant source
+# Reason: Dynamic sourcing is intentional (config files, lib loading)
+disable=SC1090
+
+# SC1091: Not following sourced files
+# Reason: Sourced files may not exist during static analysis
+disable=SC1091
+
+# SC2155: Declare and assign separately
+# Reason: local var=$(command) pattern is used extensively, acceptable trade-off
+disable=SC2155
+
+# === Optional Checks (Enabled) ===
+
+# Check for variables that should be quoted
+enable=quote-safe-variables
+
+# Require ${var} instead of $var for clarity
+enable=require-variable-braces
+
+# === Shell Configuration ===
+
+# Target bash (not sh/dash/ash)
+shell=bash
+
+# External sources (if we add them later)
+# external-sources=true
